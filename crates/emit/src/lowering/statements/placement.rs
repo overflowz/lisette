@@ -344,6 +344,7 @@ pub(in crate::lowering) fn requires_temp_var(expression: &Expression) -> bool {
     match expression {
         Expression::If { .. }
         | Expression::IfLet { .. }
+        | Expression::IfLetChain { .. }
         | Expression::Match { .. }
         | Expression::Select { .. } => Branching::of(expression).is_some(),
         Expression::Block { .. }
@@ -366,6 +367,7 @@ pub(in crate::lowering) fn requires_temp_var(expression: &Expression) -> bool {
         | Expression::Paren { .. }
         | Expression::While { .. }
         | Expression::WhileLet { .. }
+        | Expression::WhileLetChain { .. }
         | Expression::For { .. }
         | Expression::Break { .. }
         | Expression::Continue { .. }
@@ -397,6 +399,30 @@ pub(in crate::lowering) fn expression_contains_binding(
                 || alternative
                     .expression()
                     .is_some_and(|alternative| expression_contains_binding(alternative, name))
+        }
+        Expression::IfLetChain {
+            operands,
+            consequence,
+            alternative,
+            ..
+        } => {
+            operands.iter().any(|operand| {
+                operand
+                    .pattern()
+                    .is_some_and(|pattern| pattern_binds_name(pattern, name))
+                    || expression_contains_binding(operand.expression(), name)
+            }) || expression_contains_binding(consequence, name)
+                || alternative
+                    .expression()
+                    .is_some_and(|alternative| expression_contains_binding(alternative, name))
+        }
+        Expression::WhileLetChain { operands, body, .. } => {
+            operands.iter().any(|operand| {
+                operand
+                    .pattern()
+                    .is_some_and(|pattern| pattern_binds_name(pattern, name))
+                    || expression_contains_binding(operand.expression(), name)
+            }) || expression_contains_binding(body, name)
         }
         Expression::Match { arms, .. } => arms
             .iter()

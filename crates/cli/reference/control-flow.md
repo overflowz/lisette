@@ -68,6 +68,41 @@ let message = if let Some(age) = ages.get("Bob") {
 }
 ```
 
+### Let chains
+
+Combine pattern tests and boolean conditions with `&&`. Bindings introduced by a `let` are available to later conditions and the `if` body, and evaluation short-circuits from left to right:
+
+```lisette
+if let Some(user) = users.get(id)
+  && user.active
+  && let Some(team) = teams.get(user.team_id)
+{
+  fmt.Println(user.name, team.name)
+}
+```
+
+A chain may start with a boolean expression, such as `if ready && let Some(user) = users.get(id)`. At least one let operand makes it a let chain. Parenthesize boolean operands that use `&&` or `||` inside a `let` scrutinee or chain operand:
+
+```lisette
+if let valid = (a && b) && let Some(value) = values.get(i) {
+  // ...
+}
+```
+
+The same syntax works with `while let`:
+
+```lisette
+while let Some(user) = users.get(i)
+  && user.active
+  && let Some(team) = teams.get(user.team_id)
+{
+  handle(user, team)
+  i += 1
+}
+```
+
+Bindings introduced by the chain are not available in the `else` branch.
+
 ## `for`
 
 Iterates over a collection or range.
@@ -157,6 +192,15 @@ Repeats as many times as a pattern matches.
 ```lisette
 let mut i = 0
 while let Some(item) = items.get(i) {
+  fmt.Println(item)
+  i += 1
+}
+```
+
+`while let` also supports let chains with `&&` conditions and multiple `let` bindings, evaluated left to right:
+
+```lisette
+while let Some(item) = items.get(i) && item.active {
   fmt.Println(item)
   i += 1
 }

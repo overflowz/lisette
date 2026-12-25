@@ -66,6 +66,7 @@ impl<'e> Place<'e> {
             | Expression::Let { .. }
             | Expression::If { .. }
             | Expression::IfLet { .. }
+            | Expression::IfLetChain { .. }
             | Expression::Match { .. }
             | Expression::Tuple { .. }
             | Expression::StructCall { .. }
@@ -79,6 +80,7 @@ impl<'e> Place<'e> {
             | Expression::Loop { .. }
             | Expression::While { .. }
             | Expression::WhileLet { .. }
+            | Expression::WhileLetChain { .. }
             | Expression::For { .. }
             | Expression::Break { .. }
             | Expression::Continue { .. }

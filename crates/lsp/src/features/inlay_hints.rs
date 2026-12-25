@@ -48,6 +48,14 @@ fn walk(
             pattern_hints(snapshot, pattern, range, line_index, hints);
         }
 
+        Expression::IfLetChain { operands, .. } | Expression::WhileLetChain { operands, .. } => {
+            for operand in operands {
+                if let Some(pattern) = operand.pattern() {
+                    pattern_hints(snapshot, pattern, range, line_index, hints);
+                }
+            }
+        }
+
         Expression::Call {
             expression: callee,
             args,

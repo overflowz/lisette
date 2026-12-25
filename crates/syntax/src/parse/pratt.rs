@@ -24,11 +24,16 @@ enum InfixStep {
 pub(super) enum ExpressionContext {
     Normal,
     ControlFlowHeader,
+    Condition,
 }
 
 impl ExpressionContext {
     pub(super) fn is_control_flow_header(self) -> bool {
-        matches!(self, Self::ControlFlowHeader)
+        matches!(self, Self::ControlFlowHeader | Self::Condition)
+    }
+
+    fn allows_let_conditions(self) -> bool {
+        matches!(self, Self::Condition)
     }
 }
 
@@ -96,6 +101,13 @@ impl<'source> Parser<'source> {
         }
 
         let kind = self.current_token().kind;
+        if context.allows_let_conditions()
+            && kind == AmpersandDouble
+            && self.stream.peek_ahead(1).kind == Let
+        {
+            return None;
+        }
+
         if kind == As && CAST_PREC > minimum_precedence {
             return Some(InfixStep::Cast);
         }

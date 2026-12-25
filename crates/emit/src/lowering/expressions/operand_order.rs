@@ -446,6 +446,7 @@ impl PlannerQueries<'_, '_> {
             | Expression::Call { .. }
             | Expression::If { .. }
             | Expression::IfLet { .. }
+            | Expression::IfLetChain { .. }
             | Expression::Match { .. }
             | Expression::Tuple { .. }
             | Expression::DotAccess { .. }
@@ -459,6 +460,7 @@ impl PlannerQueries<'_, '_> {
             | Expression::Loop { .. }
             | Expression::While { .. }
             | Expression::WhileLet { .. }
+            | Expression::WhileLetChain { .. }
             | Expression::For { .. }
             | Expression::Break { .. }
             | Expression::Continue { .. }
@@ -529,6 +531,7 @@ impl PlannerQueries<'_, '_> {
             | Expression::Call { .. }
             | Expression::If { .. }
             | Expression::IfLet { .. }
+            | Expression::IfLetChain { .. }
             | Expression::Match { .. }
             | Expression::Tuple { .. }
             | Expression::Assignment { .. }
@@ -541,6 +544,7 @@ impl PlannerQueries<'_, '_> {
             | Expression::Loop { .. }
             | Expression::While { .. }
             | Expression::WhileLet { .. }
+            | Expression::WhileLetChain { .. }
             | Expression::For { .. }
             | Expression::Break { .. }
             | Expression::Continue { .. }

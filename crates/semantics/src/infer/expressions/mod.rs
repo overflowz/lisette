@@ -139,6 +139,13 @@ impl InferCtx<'_> {
             } => self.infer_if(condition, consequence, alternative, span, position),
 
             Expression::IfLet { .. } => self.infer_if_let(expression, position),
+            Expression::IfLetChain {
+                operands,
+                consequence,
+                alternative,
+                span,
+                ..
+            } => self.infer_if_let_chain(operands, consequence, alternative, span, position),
 
             Expression::Match {
                 subject,
@@ -187,6 +194,19 @@ impl InferCtx<'_> {
             } => self.infer_while_let(
                 pattern,
                 scrutinee,
+                body,
+                loops::LoopHead { label, span },
+                position,
+            ),
+
+            Expression::WhileLetChain {
+                operands,
+                body,
+                label,
+                span,
+                ..
+            } => self.infer_while_let_chain(
+                operands,
                 body,
                 loops::LoopHead { label, span },
                 position,
@@ -438,12 +458,14 @@ impl InferCtx<'_> {
             | Expression::Let { .. }
             | Expression::If { .. }
             | Expression::IfLet { .. }
+            | Expression::IfLetChain { .. }
             | Expression::Match { .. }
             | Expression::Assignment { .. }
             | Expression::Paren { .. }
             | Expression::Loop { .. }
             | Expression::While { .. }
             | Expression::WhileLet { .. }
+            | Expression::WhileLetChain { .. }
             | Expression::For { .. }
             | Expression::Task { .. }
             | Expression::Defer { .. }

@@ -8,6 +8,7 @@ macro_rules! body_expression {
             | Expression::Call { .. }
             | Expression::If { .. }
             | Expression::IfLet { .. }
+            | Expression::IfLetChain { .. }
             | Expression::Match { .. }
             | Expression::Tuple { .. }
             | Expression::StructCall { .. }
@@ -23,6 +24,7 @@ macro_rules! body_expression {
             | Expression::Loop { .. }
             | Expression::While { .. }
             | Expression::WhileLet { .. }
+            | Expression::WhileLetChain { .. }
             | Expression::For { .. }
             | Expression::Break { .. }
             | Expression::Continue { .. }

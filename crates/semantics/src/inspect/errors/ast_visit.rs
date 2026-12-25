@@ -41,7 +41,18 @@ fn run_expression_checks(
         (decimal_file_mode::check, &[Literal]),
         (
             duplicate_binding_in_pattern::check,
-            &[Let, For, IfLet, WhileLet, Match, Select, Function, Lambda],
+            &[
+                Let,
+                For,
+                IfLet,
+                IfLetChain,
+                WhileLet,
+                WhileLetChain,
+                Match,
+                Select,
+                Function,
+                Lambda,
+            ],
         ),
         (
             irrefutable_patterns::check,

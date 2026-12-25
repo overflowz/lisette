@@ -1,0 +1,39 @@
+---
+source: tests/fast_suite/spec/emit/control_flow.rs
+description: "\nfn test(values: Slice<int>, limit: int) -> int {\n  let mut i = 0\n  let mut total = 0\n  scan: while let Some(value) = values.get(i)\n    && value > 0\n    && let Some(scaled) = Some(value * 2)\n    && scaled < limit\n  {\n    i += 1\n    if scaled == 6 {\n      continue scan\n    }\n    total += scaled\n  }\n  total\n}\n"
+---
+package main
+
+import lisette "github.com/ivov/lisette/prelude"
+
+func test(values []int, limit int) int {
+	i := 0
+	total := 0
+scan:
+	for {
+		subject := lisette.SliceGet(values, i)
+		if subject.Tag != lisette.OptionSome {
+			break
+		}
+		value := subject.SomeVal
+		if value > 0 {
+			subject2 := lisette.MakeOptionSome(value * 2)
+			if subject2.Tag != lisette.OptionSome {
+				break
+			}
+			scaled := subject2.SomeVal
+			if scaled < limit {
+				i++
+				if scaled == 6 {
+					continue scan
+				}
+				total += scaled
+			} else {
+				break
+			}
+		} else {
+			break
+		}
+	}
+	return total
+}

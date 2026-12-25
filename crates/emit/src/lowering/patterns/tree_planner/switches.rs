@@ -24,7 +24,7 @@ use crate::target::ir::local::GoIdentifier;
 use crate::target::ir::values::GoExpression;
 use crate::target::names::go_name::GeneratedPackage;
 
-impl<'a, 'e> TreePlanner<'a, 'e> {
+impl<'planner, 'arms, 'provider, 'e> TreePlanner<'planner, 'arms, 'provider, 'e> {
     pub(super) fn guarded_tree_flattens(&self, tree: &Decision) -> bool {
         match tree {
             Decision::Success(_) | Decision::Unreachable => true,

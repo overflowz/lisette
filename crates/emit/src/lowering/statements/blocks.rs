@@ -241,6 +241,12 @@ impl Planner<'_> {
             } => {
                 self.lower_while_let_statement(expression, pattern, scrutinee, body, label.as_ref())
             }
+            Expression::WhileLetChain {
+                operands,
+                body,
+                label,
+                ..
+            } => self.lower_while_let_chain_statement(expression, operands, body, label.as_ref()),
             Expression::Const {
                 binding,
                 identifier,
@@ -342,6 +348,15 @@ impl Planner<'_> {
                 let arms =
                     if_let_match_arms(pattern, consequence, alternative, *span, implicit_unit);
                 self.lower_match_to_block(scrutinee, &arms, &PlacePlan::Statement)
+                    .statements
+            }
+            Expression::IfLetChain {
+                operands,
+                consequence,
+                alternative,
+                ..
+            } => {
+                self.lower_if_let_chain_to_block(operands, consequence, alternative)
                     .statements
             }
             Expression::Match { subject, arms, .. } => {

@@ -3770,3 +3770,22 @@ fn writable_qualifier_on_tuple_error() {
 fn struct_field_name_position_mut_error() {
     assert_parse_error_snapshot!("struct S { mut items: Slice<int> }");
 }
+
+#[test]
+fn if_and_while_let_chains() {
+    let input = r#"
+fn test(flag: bool, value: Option<int>, values: Slice<int>) -> int {
+  if flag && let Some(x) = value && x > 0 {
+    x
+  } else {
+    0
+  }
+  let mut i = 0
+  scan: while let Some(v) = values.get(i) && v > 0 && let Some(s) = Some(v * 2) {
+    i += 1
+  }
+  0
+}
+"#;
+    assert_parse_snapshot!(input);
+}

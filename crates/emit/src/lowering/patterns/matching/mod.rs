@@ -34,6 +34,16 @@ use syntax::types::Type;
 mod fused;
 pub(in crate::lowering) use fused::*;
 
+pub(in crate::lowering) trait ArmBodyProvider<'a> {
+    fn lower(
+        &mut self,
+        planner: &mut Planner<'_>,
+        arms: &'a [MatchArm],
+        arm_index: usize,
+        place: &PlacePlan,
+    ) -> LoweredBlock;
+}
+
 fn finish_nested_pair_arm(body: LoweredBlock) -> LoweredBlock {
     match body.statements.as_slice() {
         [
@@ -171,6 +181,49 @@ impl Planner<'_> {
         }
         statements.extend(block.statements);
 
+        LoweredBlock { statements }
+    }
+
+    pub(in crate::lowering) fn lower_match_stage<'a>(
+        &mut self,
+        subject: &Expression,
+        arms: &'a [MatchArm],
+        consumers: &'a [Vec<&'a Expression>],
+        provider: &mut dyn ArmBodyProvider<'a>,
+        place: &PlacePlan,
+    ) -> LoweredBlock {
+        if subject.get_type().is_never() {
+            return LoweredBlock {
+                statements: self.lower_never_value(subject),
+            };
+        }
+
+        let mut statements: Vec<Statement> = Vec::new();
+        let subject_ty = subject.get_type();
+        let resolved =
+            self.resolve_subject(&mut statements, subject, SubjectGuards::Absent, "subject");
+        let tree_planner = TreePlanner::new_with_provider(
+            self,
+            arms,
+            consumers,
+            MatchSubject::Var(resolved.var()),
+            subject_ty,
+            provider,
+        );
+        let mut block = tree_planner.lower(place);
+        match resolved {
+            ResolvedSubject::Deferred {
+                ref name,
+                ref expression,
+            } if inline_subject_into_header(&mut block.statements, name, expression) => {
+                self.scope.release_declared_go_name(name);
+            }
+            resolved @ ResolvedSubject::Existing(_)
+            | resolved @ ResolvedSubject::Deferred { .. } => {
+                resolved.push_declaration(&mut statements)
+            }
+        }
+        statements.extend(block.statements);
         LoweredBlock { statements }
     }
 

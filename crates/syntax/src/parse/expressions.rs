@@ -34,6 +34,10 @@ impl<'source> Parser<'source> {
         self.parse_expression_in(ExpressionContext::ControlFlowHeader)
     }
 
+    pub(crate) fn parse_condition_expression(&mut self) -> Expression {
+        self.parse_expression_in(ExpressionContext::Condition)
+    }
+
     fn parse_expression_in(&mut self, context: ExpressionContext) -> Expression {
         if let Some(result) = self.with_recursion(|parser| parser.pratt_parse(0, context)) {
             return result;

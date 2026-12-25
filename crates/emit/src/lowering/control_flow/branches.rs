@@ -11,7 +11,8 @@ use crate::target::ir::bodies::{
 use crate::target::ir::go_expression::Position;
 use crate::target::ir::values::GoExpression;
 use syntax::ast::{
-    BinaryOperator, Expression, ExpressionId, IfLetAlternative, MatchArm, Pattern, SelectArm, Span,
+    BinaryOperator, Expression, ExpressionId, IfLetAlternative, LetChainOperand, MatchArm, Pattern,
+    SelectArm, Span,
 };
 use syntax::types::Type;
 
@@ -29,6 +30,11 @@ pub(in crate::lowering) enum Branching<'e> {
         consequence: &'e Expression,
         alternative: &'e IfLetAlternative,
         span: Span,
+    },
+    IfLetChain {
+        operands: &'e [LetChainOperand],
+        consequence: &'e Expression,
+        alternative: &'e IfLetAlternative,
     },
     Match {
         subject: &'e Expression,
@@ -68,6 +74,16 @@ impl<'e> Branching<'e> {
                 consequence,
                 alternative,
                 span: *span,
+            }),
+            Expression::IfLetChain {
+                operands,
+                consequence,
+                alternative,
+                ..
+            } => Some(Self::IfLetChain {
+                operands,
+                consequence,
+                alternative,
             }),
             Expression::Match { subject, arms, .. } => Some(Self::Match { subject, arms }),
             Expression::Select { arms, span, .. } => Some(Self::Select { arms, span }),
@@ -240,7 +256,10 @@ impl Planner<'_> {
         plan.into_parts()
     }
 
-    fn lower_if_condition(&mut self, condition: &Expression) -> (Vec<Statement>, PairCondition) {
+    pub(in crate::lowering) fn lower_if_condition(
+        &mut self,
+        condition: &Expression,
+    ) -> (Vec<Statement>, PairCondition) {
         if let Some(fused) = self.try_plan_fused_predicate_condition(condition) {
             return fused;
         }
@@ -324,6 +343,11 @@ impl Planner<'_> {
                 };
                 self.lower_match_to_block(scrutinee, &arms, place)
             }
+            Branching::IfLetChain {
+                operands,
+                consequence,
+                alternative,
+            } => self.lower_if_let_chain_to_place(operands, consequence, alternative, place),
             Branching::Match { subject, arms } => self.lower_match_to_block(subject, arms, place),
             Branching::Select { arms, span } => LoweredBlock {
                 statements: self.lower_select(arms, span, place),

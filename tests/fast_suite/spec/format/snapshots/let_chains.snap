@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/spec/format/mod.rs
+description: "fn test(flag: bool, first: Option<int>, values: Slice<int>) -> int {\n  if flag && let Some(value) = first && value > 0 {\n    value\n  } else {\n    0\n  }\n  let mut i = 0\n  scan: while let Some(value) = values.get(i) && value > 0 {\n    i += 1\n  }\n  0\n}"
+---
+fn test(flag: bool, first: Option<int>, values: Slice<int>) -> int {
+  if flag && let Some(value) = first && value > 0 { value } else { 0 }
+  let mut i = 0
+  scan: while let Some(value) = values.get(i) && value > 0 {
+    i += 1
+  }
+  0
+}

@@ -4,7 +4,9 @@ use crate::infer::core::context::file_obligations::{
 };
 use crate::task::EnvResolve;
 use diagnostics::infer;
-use syntax::ast::{BindingKind, Expression, IfLetAlternative, MatchArm, Pattern, Span};
+use syntax::ast::{
+    BindingKind, Expression, IfLetAlternative, LetChainOperand, MatchArm, Pattern, Span,
+};
 use syntax::program::ValueUseKey;
 use syntax::types::{Type, TypeKind};
 
@@ -363,6 +365,186 @@ impl InferCtx<'_> {
             id,
             subject: new_subject.into(),
             arms: new_arms,
+            ty: result_ty,
+            span,
+        }
+    }
+
+    pub(super) fn infer_let_chain_operands(
+        &mut self,
+        operands: Vec<LetChainOperand>,
+        binding_kind: BindingKind,
+        let_keyword: &'static str,
+        boolean_keyword: &'static str,
+    ) -> Vec<LetChainOperand> {
+        operands
+            .into_iter()
+            .map(|operand| match operand {
+                LetChainOperand::Let {
+                    pattern,
+                    scrutinee,
+                    span,
+                } => {
+                    let scrutinee_ty = self.new_type_var();
+                    let new_scrutinee = self.infer_expression(*scrutinee, &scrutinee_ty);
+                    self.require_unadapted_value(&new_scrutinee);
+                    self.record_parenthesized_condition(&new_scrutinee, let_keyword);
+
+                    let resolved_ty = scrutinee_ty.resolve_in(&self.env);
+                    self.check_subject_matchable(&resolved_ty, &new_scrutinee.get_span());
+                    self.mark_scrutinee_mutated_for_writable_components(
+                        &new_scrutinee,
+                        &resolved_ty,
+                    );
+                    let new_pattern = self.infer_pattern(pattern, resolved_ty, binding_kind);
+                    LetChainOperand::Let {
+                        pattern: new_pattern,
+                        scrutinee: Box::new(new_scrutinee),
+                        span,
+                    }
+                }
+                LetChainOperand::Boolean(expression) => {
+                    let new_expression = self.infer_condition(*expression);
+                    self.record_parenthesized_condition(&new_expression, boolean_keyword);
+                    if let Some(span) = Self::find_propagate(&new_expression) {
+                        self.sink.push(infer::propagate_in_condition(span));
+                    }
+                    LetChainOperand::Boolean(Box::new(new_expression))
+                }
+            })
+            .collect()
+    }
+
+    #[expect(clippy::too_many_lines)]
+    pub(super) fn infer_if_let_chain(
+        &mut self,
+        operands: Vec<LetChainOperand>,
+        consequence: Box<Expression>,
+        alternative: IfLetAlternative,
+        span: Span,
+        position: Position<'_>,
+    ) -> Expression {
+        let (alternative_expression, else_span) = match alternative {
+            IfLetAlternative::Absent => (
+                Expression::Unit {
+                    id: self.fresh_expression_id(),
+                    ty: Type::uninferred(),
+                    span,
+                },
+                None,
+            ),
+            IfLetAlternative::Present {
+                expression,
+                else_span,
+            } => (*expression, Some(else_span)),
+        };
+        let has_else = else_span.is_some();
+        let consequence_ty = self.new_type_var();
+        let alternative_ty = self.new_type_var();
+        let bodies_are_values = position.is_value() && has_else;
+
+        let concrete_ty = match position {
+            Position::Value(expected_ty)
+                if bodies_are_values && !expected_ty.resolve_in(&self.env).is_variable() =>
+            {
+                Some(expected_ty)
+            }
+            _ => None,
+        };
+        let expected_is_concrete = concrete_ty.is_some();
+        if let Some(expected_ty) = concrete_ty {
+            self.unify(&consequence_ty, expected_ty, &span);
+            self.unify(&alternative_ty, expected_ty, &span);
+        }
+
+        let (consequence_position, alternative_position) = if bodies_are_values {
+            (
+                Position::Value(&consequence_ty),
+                Position::Value(&alternative_ty),
+            )
+        } else {
+            (Position::Statement, Position::Statement)
+        };
+
+        let scope_span = operands
+            .first()
+            .map(LetChainOperand::span)
+            .unwrap_or(span)
+            .merge(consequence.get_span());
+        let (new_operands, new_consequence) = self.with_scope(scope_span, |this| {
+            let new_operands =
+                this.infer_let_chain_operands(operands, BindingKind::IfLet, "if let", "if");
+            let new_consequence = this.infer_root_expression(*consequence, consequence_position);
+            (new_operands, new_consequence)
+        });
+        let new_alternative =
+            self.infer_root_expression(alternative_expression, alternative_position);
+
+        let every_branch_exits = new_consequence.diverges().is_some()
+            && has_else
+            && new_alternative.diverges().is_some();
+        if !has_else {
+            if let Position::Value(expected_ty) = position {
+                self.unify(expected_ty, &Type::unit(), &span);
+            }
+        } else if let Position::Value(expected_ty) = position
+            && !expected_is_concrete
+        {
+            self.unify_joined_branches(
+                expected_ty,
+                &[
+                    BranchArm::new(
+                        &consequence_ty,
+                        new_consequence.get_span(),
+                        vec![ValueUseKey::value(&new_consequence)],
+                    ),
+                    BranchArm::new(
+                        &alternative_ty,
+                        new_alternative.get_span(),
+                        vec![ValueUseKey::value(&new_alternative)],
+                    ),
+                ],
+                &span,
+            );
+        }
+
+        let result_ty = if !has_else {
+            Type::unit()
+        } else if every_branch_exits {
+            Type::never()
+        } else {
+            match position {
+                Position::Statement => new_consequence.get_type(),
+                Position::Value(expected_ty) if !expected_is_concrete => {
+                    expected_ty.resolve_in(&self.env)
+                }
+                Position::Value(_) => consequence_ty,
+            }
+        };
+
+        let id = self.fresh_expression_id();
+        if has_else {
+            self.facts.add_value_suppliers(
+                id,
+                vec![
+                    ValueUseKey::value(&new_consequence),
+                    ValueUseKey::value(&new_alternative),
+                ],
+            );
+        } else {
+            self.facts.add_implicit_unit(id, new_alternative.id());
+        }
+        Expression::IfLetChain {
+            id,
+            operands: new_operands,
+            consequence: new_consequence.into(),
+            alternative: match else_span {
+                None => IfLetAlternative::Absent,
+                Some(else_span) => IfLetAlternative::Present {
+                    expression: new_alternative.into(),
+                    else_span,
+                },
+            },
             ty: result_ty,
             span,
         }

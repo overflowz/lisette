@@ -203,6 +203,13 @@ pub(super) fn walk_expression(
         Expression::IfLet { pattern, .. } | Expression::WhileLet { pattern, .. } => {
             walk_pattern(package, pattern, graph, alias_map, enclosing_item);
         }
+        Expression::IfLetChain { operands, .. } | Expression::WhileLetChain { operands, .. } => {
+            for operand in operands {
+                if let Some(pattern) = operand.pattern() {
+                    walk_pattern(package, pattern, graph, alias_map, enclosing_item);
+                }
+            }
+        }
 
         Expression::For { binding, .. } => {
             walk_pattern(package, &binding.pattern, graph, alias_map, enclosing_item);

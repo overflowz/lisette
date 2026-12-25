@@ -11,7 +11,8 @@ use diagnostics::LocalSink;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::cell::{Cell, RefCell};
 use syntax::ast::{
-    Binding, BindingId, Expression, ExpressionId, IdentifierResolution, Span, VariantFields,
+    Binding, BindingId, Expression, ExpressionId, IdentifierResolution, LetChainOperand, Span,
+    VariantFields,
 };
 use syntax::collections::DenseMap;
 use syntax::package_id::{PRELUDE_PACKAGE_ID, strip_go_prefix};
@@ -185,6 +186,7 @@ impl<'a> FreezeFolder<'a> {
         }
     }
 
+    #[expect(clippy::too_many_lines)]
     fn freeze_own_types(&self, expression: &mut Expression) {
         match expression {
             Expression::Identifier { ty, resolution, .. } => {
@@ -263,12 +265,29 @@ impl<'a> FreezeFolder<'a> {
                 self.freeze_pattern(pattern);
             }
 
+            Expression::IfLetChain { ty, operands, .. } => {
+                self.freeze_ty(ty);
+                for operand in operands {
+                    if let LetChainOperand::Let { pattern, .. } = operand {
+                        self.freeze_pattern(pattern);
+                    }
+                }
+            }
+
             Expression::For { binding, .. } => {
                 self.freeze_binding(binding);
             }
 
             Expression::WhileLet { pattern, .. } => {
                 self.freeze_pattern(pattern);
+            }
+
+            Expression::WhileLetChain { operands, .. } => {
+                for operand in operands {
+                    if let LetChainOperand::Let { pattern, .. } = operand {
+                        self.freeze_pattern(pattern);
+                    }
+                }
             }
 
             Expression::Struct { fields, .. } => {

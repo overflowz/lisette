@@ -67,6 +67,15 @@ pub(crate) fn get_hover_type_and_span(
             return None;
         }
 
+        Expression::IfLetChain { operands, .. } | Expression::WhileLetChain { operands, .. }
+            if operands
+                .iter()
+                .filter_map(|operand| operand.pattern())
+                .any(|pattern| offset_in_span(offset, &pattern.get_span())) =>
+        {
+            return None;
+        }
+
         Expression::StructCall {
             field_assignments, ..
         } => {

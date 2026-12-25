@@ -5711,3 +5711,67 @@ fn test() -> int {
 "#;
     assert_emit_snapshot!(input);
 }
+
+#[test]
+fn if_let_chain_with_multiple_conditions() {
+    let input = r#"
+fn test(first: Option<int>, second: Option<int>) -> int {
+  if let Some(a) = first && let Some(b) = second && a + b > 0 {
+    a + b
+  } else {
+    0
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn boolean_first_if_let_chain() {
+    let input = r#"
+fn test(flag: bool, opt: Option<int>) -> int {
+  if flag && let Some(value) = opt && value > 0 {
+    value
+  } else {
+    0
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn if_let_chain_without_else() {
+    let input = r#"
+fn test(opt: Option<int>) -> int {
+  if let Some(value) = opt && value > 0 {
+    return value
+  }
+  0
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn while_let_chain_with_condition_and_continue() {
+    let input = r#"
+fn test(values: Slice<int>, limit: int) -> int {
+  let mut i = 0
+  let mut total = 0
+  scan: while let Some(value) = values.get(i)
+    && value > 0
+    && let Some(scaled) = Some(value * 2)
+    && scaled < limit
+  {
+    i += 1
+    if scaled == 6 {
+      continue scan
+    }
+    total += scaled
+  }
+  total
+}
+"#;
+    assert_emit_snapshot!(input);
+}

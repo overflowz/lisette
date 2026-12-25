@@ -1,0 +1,24 @@
+---
+source: tests/fast_suite/spec/emit/control_flow.rs
+description: "\nfn test(flag: bool, opt: Option<int>) -> int {\n  if flag && let Some(value) = opt && value > 0 {\n    value\n  } else {\n    0\n  }\n}\n"
+---
+package main
+
+import lisette "github.com/ivov/lisette/prelude"
+
+func test(flag bool, opt lisette.Option[int]) int {
+	matched := false
+	if flag {
+		if opt.Tag == lisette.OptionSome {
+			value := opt.SomeVal
+			if value > 0 {
+				matched = true
+				return value
+			}
+		}
+	}
+	if !matched {
+		return 0
+	}
+	panic("unreachable")
+}

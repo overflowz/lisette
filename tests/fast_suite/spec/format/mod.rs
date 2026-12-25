@@ -2593,3 +2593,21 @@ fn labeled_loops_and_jumps() {
 }"#
     );
 }
+
+#[test]
+fn let_chains() {
+    assert_format_snapshot!(
+        r#"fn test(flag: bool, first: Option<int>, values: Slice<int>) -> int {
+  if flag && let Some(value) = first && value > 0 {
+    value
+  } else {
+    0
+  }
+  let mut i = 0
+  scan: while let Some(value) = values.get(i) && value > 0 {
+    i += 1
+  }
+  0
+}"#
+    );
+}

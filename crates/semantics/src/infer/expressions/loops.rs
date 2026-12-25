@@ -5,7 +5,9 @@ use std::mem;
 use crate::infer::core::context::{InferCtx, LoopContext};
 use crate::model::store::Store;
 use crate::task::EnvResolve;
-use syntax::ast::{Binding, BindingId, BindingKind, Expression, Label, Pattern, Span};
+use syntax::ast::{
+    Binding, BindingId, BindingKind, Expression, Label, LetChainOperand, Pattern, Span,
+};
 use syntax::program::ValueUseKey;
 use syntax::type_queries;
 use syntax::type_queries::IterSeqKind;
@@ -160,6 +162,51 @@ impl InferCtx<'_> {
             id: self.fresh_expression_id(),
             pattern: new_pattern,
             scrutinee: new_scrutinee.into(),
+            body: new_body.into(),
+            label,
+            span,
+        }
+    }
+
+    pub(super) fn infer_while_let_chain(
+        &mut self,
+        operands: Vec<LetChainOperand>,
+        body: Box<Expression>,
+        head: LoopHead,
+        position: Position<'_>,
+    ) -> Expression {
+        let LoopHead { label, span } = head;
+        if let Some(label) = &label {
+            self.check_duplicate_loop_label(label);
+        }
+
+        self.unify_statement_loop(position, &span, "while");
+
+        let body_span = body.get_span();
+        let scope_span = operands
+            .first()
+            .map(LetChainOperand::span)
+            .unwrap_or(body_span)
+            .merge(body_span);
+        let (new_operands, new_body) = self.with_scope(scope_span, |this| {
+            let new_operands = this.infer_let_chain_operands(
+                operands,
+                BindingKind::WhileLet,
+                "while let",
+                "while",
+            );
+            let new_body = this.with_loop(
+                LoopContext::Statement {
+                    label: label.clone(),
+                },
+                |s| s.infer_root_expression(*body, Position::Statement),
+            );
+            (new_operands, new_body)
+        });
+
+        Expression::WhileLetChain {
+            id: self.fresh_expression_id(),
+            operands: new_operands,
             body: new_body.into(),
             label,
             span,

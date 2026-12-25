@@ -5,11 +5,12 @@ use crate::comments::prepend_comments;
 use crate::document::{Document, concat, flex_break, join, strict_break};
 use syntax::ast::{
     Annotation, BinaryOperator, Binding, CallTypeArguments, Expression, FormatStringPart,
-    IfLetAlternative, Label, LetMode, Literal, MatchArm, Pattern, SelectArm, Span,
+    IfLetAlternative, Label, LetChainOperand, LetMode, Literal, MatchArm, Pattern, SelectArm, Span,
     StructFieldAssignment, StructSpread, UnaryOperator,
 };
 
 impl<'a> Formatter<'a> {
+    #[expect(clippy::too_many_lines)]
     pub(crate) fn expression(&mut self, expression: &'a Expression) -> Document<'a> {
         let start = expression.get_span().byte_offset;
         let comments = self.comments.take_comments_before(start);
@@ -123,10 +124,12 @@ impl<'a> Formatter<'a> {
             | Expression::Return { .. }
             | Expression::If { .. }
             | Expression::IfLet { .. }
+            | Expression::IfLetChain { .. }
             | Expression::Match { .. }
             | Expression::Loop { .. }
             | Expression::While { .. }
             | Expression::WhileLet { .. }
+            | Expression::WhileLetChain { .. }
             | Expression::For { .. }
             | Expression::Select { .. }
             | Expression::TryBlock { .. }
@@ -187,6 +190,13 @@ impl<'a> Formatter<'a> {
                 ..
             } => self.if_let(pattern, scrutinee, consequence, alternative),
 
+            Expression::IfLetChain {
+                operands,
+                consequence,
+                alternative,
+                ..
+            } => self.if_let_chain(operands, consequence, alternative),
+
             Expression::Match {
                 subject,
                 arms,
@@ -210,6 +220,13 @@ impl<'a> Formatter<'a> {
                 label,
                 ..
             } => self.while_let(pattern, scrutinee, body, label.as_ref()),
+
+            Expression::WhileLetChain {
+                operands,
+                body,
+                label,
+                ..
+            } => self.while_let_chain(operands, body, label.as_ref()),
 
             Expression::For {
                 binding,
@@ -418,7 +435,11 @@ impl<'a> Formatter<'a> {
 
         match alternative {
             None | Some(Expression::Unit { .. }) => if_document,
-            Some(alternative @ (Expression::If { .. } | Expression::IfLet { .. })) => if_document
+            Some(
+                alternative @ (Expression::If { .. }
+                | Expression::IfLet { .. }
+                | Expression::IfLetChain { .. }),
+            ) => if_document
                 .append(" else ")
                 .append(self.expression(alternative)),
             Some(alternative) => if_document
@@ -445,10 +466,61 @@ impl<'a> Formatter<'a> {
         match alternative {
             IfLetAlternative::Absent => if_let_document,
             IfLetAlternative::Present { expression, .. } => match expression.as_ref() {
-                Expression::If { .. } | Expression::IfLet { .. } => if_let_document
+                Expression::If { .. }
+                | Expression::IfLet { .. }
+                | Expression::IfLetChain { .. } => if_let_document
                     .append(" else ")
                     .append(self.expression(expression)),
                 _ => if_let_document
+                    .append(" else ")
+                    .append(self.as_inline_block(expression)),
+            },
+        }
+        .group()
+    }
+
+    fn let_chain_operands(&mut self, operands: &'a [LetChainOperand]) -> Document<'a> {
+        let mut document = Document::str("");
+        for (index, operand) in operands.iter().enumerate() {
+            if index > 0 {
+                document = document.append(" && ");
+            }
+            document = match operand {
+                LetChainOperand::Let {
+                    pattern, scrutinee, ..
+                } => document
+                    .append("let ")
+                    .append(self.pattern(pattern))
+                    .append(" = ")
+                    .append(self.header_expression(scrutinee)),
+                LetChainOperand::Boolean(expression) => {
+                    document.append(self.header_expression(expression))
+                }
+            };
+        }
+        document
+    }
+
+    fn if_let_chain(
+        &mut self,
+        operands: &'a [LetChainOperand],
+        consequence: &'a Expression,
+        alternative: &'a IfLetAlternative,
+    ) -> Document<'a> {
+        let if_document = Document::str("if ")
+            .append(self.let_chain_operands(operands))
+            .append(" ")
+            .append(self.as_inline_block(consequence));
+
+        match alternative {
+            IfLetAlternative::Absent => if_document,
+            IfLetAlternative::Present { expression, .. } => match expression.as_ref() {
+                Expression::If { .. }
+                | Expression::IfLet { .. }
+                | Expression::IfLetChain { .. } => if_document
+                    .append(" else ")
+                    .append(self.expression(expression)),
+                _ => if_document
                     .append(" else ")
                     .append(self.as_inline_block(expression)),
             },
@@ -561,6 +633,19 @@ impl<'a> Formatter<'a> {
             .append(self.pattern(pattern))
             .append(" = ")
             .append(self.header_expression(scrutinee))
+            .append(" ")
+            .append(self.as_block(body))
+    }
+
+    fn while_let_chain(
+        &mut self,
+        operands: &'a [LetChainOperand],
+        body: &'a Expression,
+        label: Option<&Label>,
+    ) -> Document<'a> {
+        Self::loop_label(label)
+            .append(Document::str("while "))
+            .append(self.let_chain_operands(operands))
             .append(" ")
             .append(self.as_block(body))
     }

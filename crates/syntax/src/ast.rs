@@ -206,6 +206,46 @@ pub enum ConstInitializer {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub enum LetChainOperand {
+    Let {
+        pattern: Pattern,
+        scrutinee: Box<Expression>,
+        span: Span,
+    },
+    Boolean(Box<Expression>),
+}
+
+impl LetChainOperand {
+    pub fn span(&self) -> Span {
+        match self {
+            Self::Let { span, .. } => *span,
+            Self::Boolean(expression) => expression.get_span(),
+        }
+    }
+
+    pub fn expression(&self) -> &Expression {
+        match self {
+            Self::Let { scrutinee, .. } => scrutinee,
+            Self::Boolean(expression) => expression,
+        }
+    }
+
+    pub(crate) fn expression_mut(&mut self) -> &mut Expression {
+        match self {
+            Self::Let { scrutinee, .. } => scrutinee,
+            Self::Boolean(expression) => expression,
+        }
+    }
+
+    pub fn pattern(&self) -> Option<&Pattern> {
+        match self {
+            Self::Let { pattern, .. } => Some(pattern),
+            Self::Boolean(_) => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum IfLetAlternative {
     Absent,
     Present {
@@ -1821,6 +1861,14 @@ pub enum Expression {
         span: Span,
         id: ExpressionId,
     },
+    IfLetChain {
+        operands: Vec<LetChainOperand>,
+        consequence: Box<Expression>,
+        alternative: IfLetAlternative,
+        ty: Type,
+        span: Span,
+        id: ExpressionId,
+    },
     Match {
         subject: Box<Expression>,
         arms: Vec<MatchArm>,
@@ -1956,6 +2004,13 @@ pub enum Expression {
     WhileLet {
         pattern: Pattern,
         scrutinee: Box<Expression>,
+        body: Box<Expression>,
+        label: Option<Label>,
+        span: Span,
+        id: ExpressionId,
+    },
+    WhileLetChain {
+        operands: Vec<LetChainOperand>,
         body: Box<Expression>,
         label: Option<Label>,
         span: Span,
@@ -2115,6 +2170,7 @@ impl Expression {
             | Self::Call { id, .. }
             | Self::If { id, .. }
             | Self::IfLet { id, .. }
+            | Self::IfLetChain { id, .. }
             | Self::Match { id, .. }
             | Self::Tuple { id, .. }
             | Self::StructCall { id, .. }
@@ -2133,6 +2189,7 @@ impl Expression {
             | Self::Loop { id, .. }
             | Self::While { id, .. }
             | Self::WhileLet { id, .. }
+            | Self::WhileLetChain { id, .. }
             | Self::For { id, .. }
             | Self::Break { id, .. }
             | Self::Continue { id, .. }
@@ -2162,7 +2219,10 @@ impl Expression {
     }
 
     pub fn is_conditional(&self) -> bool {
-        matches!(self, Expression::If { .. } | Expression::IfLet { .. })
+        matches!(
+            self,
+            Expression::If { .. } | Expression::IfLet { .. } | Expression::IfLetChain { .. }
+        )
     }
 
     pub fn is_control_flow(&self) -> bool {
@@ -2170,11 +2230,13 @@ impl Expression {
             self,
             Expression::If { .. }
                 | Expression::IfLet { .. }
+                | Expression::IfLetChain { .. }
                 | Expression::Match { .. }
                 | Expression::Select { .. }
                 | Expression::For { .. }
                 | Expression::While { .. }
                 | Expression::WhileLet { .. }
+                | Expression::WhileLetChain { .. }
                 | Expression::Loop { .. }
         )
     }
@@ -2184,6 +2246,7 @@ impl Expression {
             self.unwrap_parens(),
             Expression::If { .. }
                 | Expression::IfLet { .. }
+                | Expression::IfLetChain { .. }
                 | Expression::Match { .. }
                 | Expression::Block { .. }
                 | Expression::Loop { .. }
@@ -2238,6 +2301,7 @@ impl Expression {
             | Self::Call { ty, .. }
             | Self::If { ty, .. }
             | Self::IfLet { ty, .. }
+            | Self::IfLetChain { ty, .. }
             | Self::Match { ty, .. }
             | Self::Tuple { ty, .. }
             | Self::StructCall { ty, .. }
@@ -2270,6 +2334,7 @@ impl Expression {
             | Self::Interface { .. }
             | Self::While { .. }
             | Self::WhileLet { .. }
+            | Self::WhileLetChain { .. }
             | Self::For { .. }
             | Self::Break { .. }
             | Self::Continue { .. } => None,
@@ -2287,6 +2352,7 @@ impl Expression {
             | Self::Call { span, .. }
             | Self::If { span, .. }
             | Self::IfLet { span, .. }
+            | Self::IfLetChain { span, .. }
             | Self::Match { span, .. }
             | Self::Tuple { span, .. }
             | Self::Enum { span, .. }
@@ -2317,6 +2383,7 @@ impl Expression {
             | Self::Unit { span, .. }
             | Self::While { span, .. }
             | Self::WhileLet { span, .. }
+            | Self::WhileLetChain { span, .. }
             | Self::For { span, .. }
             | Self::Break { span, .. }
             | Self::Continue { span, .. }
@@ -2336,6 +2403,7 @@ impl Expression {
             | Self::Call { span, .. }
             | Self::If { span, .. }
             | Self::IfLet { span, .. }
+            | Self::IfLetChain { span, .. }
             | Self::Match { span, .. }
             | Self::Tuple { span, .. }
             | Self::Enum { span, .. }
@@ -2366,6 +2434,7 @@ impl Expression {
             | Self::Unit { span, .. }
             | Self::While { span, .. }
             | Self::WhileLet { span, .. }
+            | Self::WhileLetChain { span, .. }
             | Self::For { span, .. }
             | Self::Break { span, .. }
             | Self::Continue { span, .. }
@@ -2378,6 +2447,7 @@ impl Expression {
         self.contains_break_target_from(target_label, false)
     }
 
+    #[expect(clippy::too_many_lines)]
     fn contains_break_target_from(&self, target_label: Option<&str>, nested_loop: bool) -> bool {
         match self {
             Expression::Break {
@@ -2391,6 +2461,13 @@ impl Expression {
             | Expression::For { body, .. } => {
                 target_label.is_some_and(|_| body.contains_break_target_from(target_label, true))
             }
+            Expression::WhileLetChain { operands, body, .. } => target_label.is_some_and(|_| {
+                operands.iter().any(|operand| {
+                    operand
+                        .expression()
+                        .contains_break_target_from(target_label, true)
+                }) || body.contains_break_target_from(target_label, true)
+            }),
 
             Expression::Block { items, .. }
             | Expression::TryBlock { items, .. }
@@ -2419,6 +2496,22 @@ impl Expression {
             } => {
                 scrutinee.contains_break_target_from(target_label, nested_loop)
                     || consequence.contains_break_target_from(target_label, nested_loop)
+                    || alternative.expression().is_some_and(|alternative| {
+                        alternative.contains_break_target_from(target_label, nested_loop)
+                    })
+            }
+
+            Expression::IfLetChain {
+                operands,
+                consequence,
+                alternative,
+                ..
+            } => {
+                operands.iter().any(|operand| {
+                    operand
+                        .expression()
+                        .contains_break_target_from(target_label, nested_loop)
+                }) || consequence.contains_break_target_from(target_label, nested_loop)
                     || alternative.expression().is_some_and(|alternative| {
                         alternative.contains_break_target_from(target_label, nested_loop)
                     })
@@ -2508,6 +2601,11 @@ impl Expression {
             }
 
             Expression::IfLet {
+                consequence,
+                alternative,
+                ..
+            }
+            | Expression::IfLetChain {
                 consequence,
                 alternative,
                 ..
@@ -2609,6 +2707,7 @@ impl Expression {
             }
             Expression::If { .. }
             | Expression::IfLet { .. }
+            | Expression::IfLetChain { .. }
             | Expression::Match { .. }
             | Expression::Select { .. } => self.for_each_branch_child(f),
             Expression::Tuple { elements, .. } => elements.iter().for_each(f),
@@ -2650,6 +2749,7 @@ impl Expression {
             Expression::Loop { .. }
             | Expression::While { .. }
             | Expression::WhileLet { .. }
+            | Expression::WhileLetChain { .. }
             | Expression::For { .. }
             | Expression::Break { .. }
             | Expression::Range { .. } => self.for_each_loop_child(f),
@@ -2699,6 +2799,20 @@ impl Expression {
                     f(alternative);
                 }
             }
+            Expression::IfLetChain {
+                operands,
+                consequence,
+                alternative,
+                ..
+            } => {
+                for operand in operands {
+                    f(operand.expression());
+                }
+                f(consequence);
+                if let Some(alternative) = alternative.expression() {
+                    f(alternative);
+                }
+            }
             Expression::Match { subject, arms, .. } => {
                 f(subject);
                 for arm in arms {
@@ -2728,6 +2842,12 @@ impl Expression {
                 scrutinee, body, ..
             } => {
                 f(scrutinee);
+                f(body);
+            }
+            Expression::WhileLetChain { operands, body, .. } => {
+                for operand in operands {
+                    f(operand.expression());
+                }
                 f(body);
             }
             Expression::For { iterable, body, .. } => {
@@ -2761,6 +2881,12 @@ impl Expression {
             }
             Expression::IfLet { pattern, .. } | Expression::WhileLet { pattern, .. } => {
                 f(pattern, PatternSite::Binding);
+            }
+            Expression::IfLetChain { operands, .. }
+            | Expression::WhileLetChain { operands, .. } => {
+                for pattern in operands.iter().filter_map(LetChainOperand::pattern) {
+                    f(pattern, PatternSite::Binding);
+                }
             }
             Expression::Match { arms, .. } => {
                 for arm in arms {
@@ -2812,6 +2938,7 @@ impl Expression {
             }
             Expression::If { .. }
             | Expression::IfLet { .. }
+            | Expression::IfLetChain { .. }
             | Expression::Match { .. }
             | Expression::Select { .. } => self.for_each_branch_child_mut(f),
             Expression::Tuple { elements, .. } => elements.iter_mut().for_each(f),
@@ -2853,6 +2980,7 @@ impl Expression {
             Expression::Loop { .. }
             | Expression::While { .. }
             | Expression::WhileLet { .. }
+            | Expression::WhileLetChain { .. }
             | Expression::For { .. }
             | Expression::Break { .. }
             | Expression::Range { .. } => self.for_each_loop_child_mut(f),
@@ -2902,6 +3030,20 @@ impl Expression {
                     f(alternative);
                 }
             }
+            Expression::IfLetChain {
+                operands,
+                consequence,
+                alternative,
+                ..
+            } => {
+                for operand in operands {
+                    f(operand.expression_mut());
+                }
+                f(consequence);
+                if let Some(alternative) = alternative.expression_mut() {
+                    f(alternative);
+                }
+            }
             Expression::Match { subject, arms, .. } => {
                 f(subject);
                 for arm in arms {
@@ -2931,6 +3073,12 @@ impl Expression {
                 scrutinee, body, ..
             } => {
                 f(scrutinee);
+                f(body);
+            }
+            Expression::WhileLetChain { operands, body, .. } => {
+                for operand in operands {
+                    f(operand.expression_mut());
+                }
                 f(body);
             }
             Expression::For { iterable, body, .. } => {
@@ -3050,6 +3198,7 @@ impl Expression {
             Expression::For { .. }
                 | Expression::While { .. }
                 | Expression::WhileLet { .. }
+                | Expression::WhileLetChain { .. }
                 | Expression::Assignment { .. }
                 | Expression::Return { .. }
                 | Expression::Break { .. }
@@ -3076,6 +3225,11 @@ impl Expression {
                 consequence,
                 alternative,
                 ..
+            }
+            | Expression::IfLetChain {
+                consequence,
+                alternative,
+                ..
             } => {
                 let mut slots = vec![consequence.as_ref()];
                 slots.extend(alternative.expression());
@@ -3085,6 +3239,7 @@ impl Expression {
             Expression::Loop { body, .. }
             | Expression::While { body, .. }
             | Expression::WhileLet { body, .. }
+            | Expression::WhileLetChain { body, .. }
             | Expression::For { body, .. } => vec![body],
             Expression::Task { expression, .. } | Expression::Defer { expression, .. } => {
                 vec![expression]

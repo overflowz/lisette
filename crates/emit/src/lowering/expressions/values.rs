@@ -225,6 +225,7 @@ impl Planner<'_> {
             },
             Expression::If { ty, .. }
             | Expression::IfLet { ty, .. }
+            | Expression::IfLetChain { ty, .. }
             | Expression::Match { ty, .. }
             | Expression::Select { ty, .. }
             | Expression::Block { ty, .. } => self.plan_to_operand_temp(expression, ty, ctx),
@@ -261,6 +262,7 @@ impl Planner<'_> {
             | Expression::Loop { .. }
             | Expression::While { .. }
             | Expression::WhileLet { .. }
+            | Expression::WhileLetChain { .. }
             | Expression::For { .. }
             | Expression::Break { .. }
             | Expression::Continue { .. }
@@ -1007,6 +1009,7 @@ impl PlannerQueries<'_, '_> {
             | Expression::Call { .. }
             | Expression::If { .. }
             | Expression::IfLet { .. }
+            | Expression::IfLetChain { .. }
             | Expression::Match { .. }
             | Expression::Tuple { .. }
             | Expression::StructCall { .. }
@@ -1022,6 +1025,7 @@ impl PlannerQueries<'_, '_> {
             | Expression::Loop { .. }
             | Expression::While { .. }
             | Expression::WhileLet { .. }
+            | Expression::WhileLetChain { .. }
             | Expression::For { .. }
             | Expression::Break { .. }
             | Expression::Continue { .. }
@@ -1060,6 +1064,7 @@ impl PlannerQueries<'_, '_> {
             | Expression::Identifier { .. }
             | Expression::If { .. }
             | Expression::IfLet { .. }
+            | Expression::IfLetChain { .. }
             | Expression::Match { .. }
             | Expression::Tuple { .. }
             | Expression::DotAccess { .. }
@@ -1074,6 +1079,7 @@ impl PlannerQueries<'_, '_> {
             | Expression::Loop { .. }
             | Expression::While { .. }
             | Expression::WhileLet { .. }
+            | Expression::WhileLetChain { .. }
             | Expression::For { .. }
             | Expression::Break { .. }
             | Expression::Continue { .. }

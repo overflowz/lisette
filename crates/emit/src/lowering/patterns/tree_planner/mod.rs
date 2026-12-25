@@ -17,6 +17,7 @@ use crate::lowering::patterns::decision_tree::{
     AccessPath, ArmLeaf, ChainTail, CompiledMatch, Decision, GuardedLeaf, PatternBinding,
     SubjectRoot,
 };
+use crate::lowering::patterns::matching::ArmBodyProvider;
 use crate::lowering::planner::Speculation;
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::PlacePlan;
@@ -180,31 +181,69 @@ impl MatchSubject {
     }
 }
 
-pub(in crate::lowering) struct TreePlanner<'a, 'e> {
-    planner: &'a mut Planner<'e>,
-    arms: &'a [MatchArm],
+pub(in crate::lowering) struct TreePlanner<'planner, 'arms, 'provider, 'e> {
+    planner: &'planner mut Planner<'e>,
+    arms: &'arms [MatchArm],
+    consumers: Option<&'arms [Vec<&'arms Expression>]>,
+    provider: Option<&'provider mut dyn ArmBodyProvider<'arms>>,
     subject: MatchSubject,
     subject_ty: Type,
 }
 
-impl<'e> Speculation<'e> for TreePlanner<'_, 'e> {
+impl<'e> Speculation<'e> for TreePlanner<'_, '_, '_, 'e> {
     fn planner(&mut self) -> &mut Planner<'e> {
         self.planner
     }
 }
 
-impl<'a, 'e> TreePlanner<'a, 'e> {
+impl<'planner, 'arms, 'provider, 'e> TreePlanner<'planner, 'arms, 'provider, 'e> {
     pub(in crate::lowering) fn new(
-        planner: &'a mut Planner<'e>,
-        arms: &'a [MatchArm],
+        planner: &'planner mut Planner<'e>,
+        arms: &'arms [MatchArm],
         subject_var: MatchSubject,
         subject_ty: Type,
     ) -> Self {
         Self {
             planner,
             arms,
+            consumers: None,
+            provider: None,
             subject: subject_var,
             subject_ty,
+        }
+    }
+
+    pub(in crate::lowering) fn new_with_provider(
+        planner: &'planner mut Planner<'e>,
+        arms: &'arms [MatchArm],
+        consumers: &'arms [Vec<&'arms Expression>],
+        subject_var: MatchSubject,
+        subject_ty: Type,
+        provider: &'provider mut dyn ArmBodyProvider<'arms>,
+    ) -> Self {
+        Self {
+            planner,
+            arms,
+            consumers: Some(consumers),
+            provider: Some(provider),
+            subject: subject_var,
+            subject_ty,
+        }
+    }
+
+    fn arm_consumers(&self, arm_index: usize) -> Vec<&'arms Expression> {
+        match self.consumers {
+            Some(consumers) => consumers[arm_index].clone(),
+            None => vec![&self.arms[arm_index].expression],
+        }
+    }
+
+    fn lower_arm_body_for(&mut self, arm_index: usize, place: &PlacePlan) -> LoweredBlock {
+        if let Some(provider) = self.provider.as_deref_mut() {
+            provider.lower(self.planner, self.arms, arm_index, place)
+        } else {
+            self.planner
+                .lower_block_to_place(&self.arms[arm_index].expression, place)
         }
     }
 
@@ -213,12 +252,14 @@ impl<'a, 'e> TreePlanner<'a, 'e> {
             tree,
             unplaced_arms,
         } = self.planner.compile_match_arms(self.arms, &self.subject_ty);
-        for index in unplaced_arms {
-            let arm = &self.arms[index];
-            for dropped in arm.guard.iter().chain(iter::once(&arm.expression)) {
-                self.planner
-                    .conversions
-                    .record_dropped_code(dropped.get_span());
+        if self.provider.is_none() {
+            for index in unplaced_arms {
+                let arm = &self.arms[index];
+                for dropped in arm.guard.iter().chain(iter::once(&arm.expression)) {
+                    self.planner
+                        .conversions
+                        .record_dropped_code(dropped.get_span());
+                }
             }
         }
 
@@ -278,11 +319,11 @@ impl<'a, 'e> TreePlanner<'a, 'e> {
             .planner
             .queries()
             .pattern_has_binding_collisions(&self.arms[arm_index].pattern);
-        let arm_body = &*self.arms[arm_index].expression;
+        let consumers = self.arm_consumers(arm_index);
 
         let (inner, needs_block) = self.with_scope(|this| {
             let mut inner: Vec<Statement> = Vec::new();
-            this.with_bindings(&mut inner, bindings, &[arm_body], |this, inner| {
+            this.with_bindings(&mut inner, bindings, &consumers, |this, inner| {
                 this.lower_arm_body(inner, arm_index, place)
             });
             let needs_block =
@@ -384,17 +425,12 @@ impl<'a, 'e> TreePlanner<'a, 'e> {
 
     fn walk_leaf(&mut self, statements: &mut Vec<Statement>, leaf: &ArmLeaf, ctx: &WalkContext) {
         let wrap = ctx.leaf_scope_explicit();
-        let arm_body = &*self.arms[leaf.arm_index].expression;
+        let consumers = self.arm_consumers(leaf.arm_index);
         let (lowered, declares) = self.with_optional_scope(wrap, |this| {
             let mut lowered: Vec<Statement> = Vec::new();
-            this.with_bindings(
-                &mut lowered,
-                &leaf.bindings,
-                &[arm_body],
-                |this, lowered| {
-                    this.lower_arm_leaf(lowered, leaf.arm_index, ctx);
-                },
-            );
+            this.with_bindings(&mut lowered, &leaf.bindings, &consumers, |this, lowered| {
+                this.lower_arm_leaf(lowered, leaf.arm_index, ctx);
+            });
             (
                 lowered,
                 this.planner.scope.current_block_declared_nonempty(),
@@ -627,8 +663,7 @@ impl<'a, 'e> TreePlanner<'a, 'e> {
         arm_index: usize,
         place: &PlacePlan,
     ) {
-        let arm = &self.arms[arm_index];
-        let block = self.planner.lower_block_to_place(&arm.expression, place);
+        let block = self.lower_arm_body_for(arm_index, place);
         statements.extend(block.statements);
     }
 

@@ -1,8 +1,14 @@
+use super::pratt::ExpressionContext;
 use super::{MAX_TUPLE_ARITY, MultiValueReturn, Parser};
-use crate::ast::{Expression, IfLetAlternative, Label, MatchArm, Span};
+use crate::ast::{Expression, IfLetAlternative, Label, LetChainOperand, MatchArm, Span};
 use crate::lex::TokenKind;
 use crate::lex::TokenKind::*;
 use crate::types::Type;
+
+enum ParsedCondition {
+    Expression(Box<Expression>),
+    Chain(Vec<LetChainOperand>),
+}
 
 impl<'source> Parser<'source> {
     pub(super) fn parse_match(&mut self) -> Expression {
@@ -85,30 +91,18 @@ impl<'source> Parser<'source> {
         let start = self.current_token();
         if let Some(result) = self.with_recursion(|parser| {
             parser.ensure(If);
-
-            if parser.is(Let) {
-                return parser.parse_if_let_expression(start);
-            }
-
-            let condition = parser.parse_control_flow_header();
+            let condition = parser.parse_condition();
             let consequence = parser.parse_block_expression();
-
-            let alternative = if !parser.advance_if(Else) {
-                None
-            } else if parser.is(If) {
-                Some(parser.parse_if().into())
-            } else {
-                Some(parser.parse_block_expression().into())
-            };
-
-            Expression::If {
-                id: parser.next_expression_id(),
-                ty: Type::uninferred(),
-                condition: condition.into(),
-                consequence: consequence.into(),
+            let else_branch = parser.parse_else_branch();
+            let else_span = else_branch.as_ref().map(|(_, span)| *span);
+            let alternative = else_branch.map(|(alternative, _)| alternative);
+            parser.build_if_expression(
+                start.byte_offset,
+                condition,
+                consequence,
                 alternative,
-                span: parser.span_from_offset(start.byte_offset),
-            }
+                else_span,
+            )
         }) {
             return result;
         }
@@ -117,41 +111,137 @@ impl<'source> Parser<'source> {
         self.error_expression(span)
     }
 
-    fn parse_if_let_expression(&mut self, start: crate::lex::Token) -> Expression {
-        self.ensure(Let);
-
-        let pattern = self.parse_pattern_allowing_or();
-        self.ensure(Equal);
-        let scrutinee = self.parse_control_flow_header();
-        let consequence = self.parse_block_expression();
-
-        let alternative = if self.is(Else) {
-            let else_token = self.current_token();
-            let else_span = Span::new(self.file_id, else_token.byte_offset, else_token.byte_length);
-            self.next();
-            let alt = if self.is(If) {
-                self.parse_if()
-            } else {
-                self.parse_block_expression()
-            };
-
-            IfLetAlternative::Present {
-                expression: alt.into(),
-                else_span,
-            }
+    fn parse_else_branch(&mut self) -> Option<(Expression, Span)> {
+        if !self.is(Else) {
+            return None;
+        }
+        let else_token = self.current_token();
+        let else_span = Span::new(self.file_id, else_token.byte_offset, else_token.byte_length);
+        self.next();
+        let alternative = if self.is(If) {
+            self.parse_if()
         } else {
-            IfLetAlternative::Absent
+            self.parse_block_expression()
         };
+        Some((alternative, else_span))
+    }
 
+    fn build_if_expression(
+        &mut self,
+        start_offset: u32,
+        condition: ParsedCondition,
+        consequence: Expression,
+        alternative: Option<Expression>,
+        else_span: Option<Span>,
+    ) -> Expression {
+        match condition {
+            ParsedCondition::Expression(condition) => Expression::If {
+                id: self.next_expression_id(),
+                ty: Type::uninferred(),
+                condition,
+                consequence: consequence.into(),
+                alternative: alternative.map(Box::new),
+                span: self.span_from_offset(start_offset),
+            },
+            ParsedCondition::Chain(operands) => self.build_if_let_expression(
+                start_offset,
+                operands,
+                consequence,
+                alternative,
+                else_span,
+            ),
+        }
+    }
+
+    fn build_if_let_expression(
+        &mut self,
+        start_offset: u32,
+        operands: Vec<LetChainOperand>,
+        consequence: Expression,
+        alternative: Option<Expression>,
+        else_span: Option<Span>,
+    ) -> Expression {
+        let alternative = if_let_alternative(alternative, else_span);
+        if operands.len() != 1 {
+            return Expression::IfLetChain {
+                id: self.next_expression_id(),
+                operands,
+                consequence: consequence.into(),
+                alternative,
+                ty: Type::uninferred(),
+                span: self.span_from_offset(start_offset),
+            };
+        }
+        let Some(LetChainOperand::Let {
+            pattern, scrutinee, ..
+        }) = operands.into_iter().next()
+        else {
+            unreachable!("single-operand let chain must be a let");
+        };
         Expression::IfLet {
             id: self.next_expression_id(),
             pattern,
-            scrutinee: scrutinee.into(),
+            scrutinee,
             consequence: consequence.into(),
             alternative,
             ty: Type::uninferred(),
+            span: self.span_from_offset(start_offset),
+        }
+    }
+
+    fn parse_condition(&mut self) -> ParsedCondition {
+        if self.is(Let) {
+            let first = self.parse_let_chain_operand();
+            return self.parse_condition_chain_tail(vec![first]);
+        }
+
+        let first = self.parse_condition_expression();
+        if !(self.is(AmpersandDouble) && self.stream.peek_ahead(1).kind == Let) {
+            return ParsedCondition::Expression(Box::new(first));
+        }
+        let mut operands = vec![LetChainOperand::Boolean(Box::new(first))];
+        self.parse_remaining_chain_operands(&mut operands);
+        ParsedCondition::Chain(operands)
+    }
+
+    fn parse_condition_chain_tail(
+        &mut self,
+        mut operands: Vec<LetChainOperand>,
+    ) -> ParsedCondition {
+        self.parse_remaining_chain_operands(&mut operands);
+        ParsedCondition::Chain(operands)
+    }
+
+    fn parse_remaining_chain_operands(&mut self, operands: &mut Vec<LetChainOperand>) {
+        while self.is(AmpersandDouble) {
+            self.next();
+            operands.push(self.parse_chain_operand());
+        }
+    }
+
+    fn parse_chain_operand(&mut self) -> LetChainOperand {
+        if self.is(Let) {
+            self.parse_let_chain_operand()
+        } else {
+            LetChainOperand::Boolean(Box::new(self.parse_chain_boolean_operand()))
+        }
+    }
+
+    fn parse_let_chain_operand(&mut self) -> LetChainOperand {
+        let start = self.current_token();
+        self.ensure(Let);
+        let pattern = self.parse_pattern_allowing_or();
+        self.ensure(Equal);
+        let scrutinee = self.pratt_parse(4, ExpressionContext::ControlFlowHeader);
+        LetChainOperand::Let {
+            pattern,
+            scrutinee: Box::new(scrutinee),
             span: self.span_from_offset(start.byte_offset),
         }
+    }
+
+    fn parse_chain_boolean_operand(&mut self) -> Expression {
+        self.pratt_parse(4, ExpressionContext::Condition)
     }
 
     pub(super) fn parse_return(&mut self, multi_value: MultiValueReturn) -> Expression {
@@ -327,37 +417,61 @@ impl<'source> Parser<'source> {
 
         self.ensure(While);
 
-        if self.is(Let) {
-            return self.parse_while_let(label, start);
-        }
-
-        let condition = self.parse_control_flow_header();
+        let condition = self.parse_condition();
         let body = self.with_loop_label(label.as_ref(), |this| this.parse_block_expression());
+        self.build_while_expression(start.byte_offset, label, condition, body)
+    }
 
-        Expression::While {
-            id: self.next_expression_id(),
-            condition: condition.into(),
-            body: body.into(),
-            label,
-            span: self.span_from_offset(start.byte_offset),
+    fn build_while_expression(
+        &mut self,
+        start_offset: u32,
+        label: Option<Label>,
+        condition: ParsedCondition,
+        body: Expression,
+    ) -> Expression {
+        match condition {
+            ParsedCondition::Expression(condition) => Expression::While {
+                id: self.next_expression_id(),
+                condition,
+                body: body.into(),
+                label,
+                span: self.span_from_offset(start_offset),
+            },
+            ParsedCondition::Chain(operands) => {
+                self.build_let_while_expression(start_offset, label, operands, body)
+            }
         }
     }
 
-    fn parse_while_let(&mut self, label: Option<Label>, start: crate::lex::Token) -> Expression {
-        self.ensure(Let);
-
-        let pattern = self.parse_pattern_allowing_or();
-        self.ensure(Equal);
-        let scrutinee = self.parse_control_flow_header();
-        let body = self.with_loop_label(label.as_ref(), |this| this.parse_block_expression());
-
+    fn build_let_while_expression(
+        &mut self,
+        start_offset: u32,
+        label: Option<Label>,
+        operands: Vec<LetChainOperand>,
+        body: Expression,
+    ) -> Expression {
+        if operands.len() != 1 {
+            return Expression::WhileLetChain {
+                id: self.next_expression_id(),
+                operands,
+                body: body.into(),
+                label,
+                span: self.span_from_offset(start_offset),
+            };
+        }
+        let Some(LetChainOperand::Let {
+            pattern, scrutinee, ..
+        }) = operands.into_iter().next()
+        else {
+            unreachable!("single-operand let chain must be a let");
+        };
         Expression::WhileLet {
             id: self.next_expression_id(),
             pattern,
-            scrutinee: scrutinee.into(),
+            scrutinee,
             body: body.into(),
             label,
-            span: self.span_from_offset(start.byte_offset),
+            span: self.span_from_offset(start_offset),
         }
     }
 
@@ -437,6 +551,17 @@ impl<'source> Parser<'source> {
             label,
             span: self.span_from_offset(start.byte_offset),
         }
+    }
+}
+
+fn if_let_alternative(expression: Option<Expression>, else_span: Option<Span>) -> IfLetAlternative {
+    match (expression, else_span) {
+        (Some(expression), Some(else_span)) => IfLetAlternative::Present {
+            expression: expression.into(),
+            else_span,
+        },
+        (None, None) => IfLetAlternative::Absent,
+        _ => unreachable!("an if-let alternative has an expression iff it has `else`"),
     }
 }
 

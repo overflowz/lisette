@@ -16633,3 +16633,28 @@ fn a_project_inside_a_directory_named_target_still_watches_its_files() {
         "{diagnostics:?}"
     );
 }
+
+#[test]
+fn completion_let_chain_binding_offers_fields() {
+    let mut client = TestClient::new();
+    client.initialize();
+
+    let (source, line, character) = cursor(
+        "\
+struct User { active: bool, name: string }
+fn test(user: Option<User>) {
+  if let Some(u) = user && u.active {
+    u.~
+  }
+}",
+    );
+    client.open(TEST_URI, &source);
+
+    let response = client.completion(TEST_URI, line, character);
+    let labels = completion_labels(&response.expect("let chain binding member completions"));
+
+    assert!(labels.contains(&"active".to_string()), "got: {labels:?}");
+    assert!(labels.contains(&"name".to_string()), "got: {labels:?}");
+
+    client.shutdown();
+}

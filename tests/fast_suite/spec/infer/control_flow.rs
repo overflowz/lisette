@@ -3859,3 +3859,154 @@ fn constant_as_block_tail_is_a_statement() {
         .assert_infer_code("statement_as_tail");
     infer("{ const X = 1 }").assert_type_unit();
 }
+
+#[test]
+fn if_let_chain_binds_across_conditions_and_branches() {
+    infer(
+        r#"
+fn test(first: Option<int>, second: Option<int>) -> int {
+  if let Some(a) = first
+    && let Some(b) = second
+    && a + b > 0
+  {
+    a + b
+  } else {
+    0
+  }
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn boolean_first_if_let_chain_is_supported() {
+    infer(
+        r#"
+fn test(flag: bool, opt: Option<int>) -> int {
+  let value = if flag && let Some(v) = opt && v > 0 {
+    v
+  } else {
+    0
+  }
+  value
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn if_let_chain_binding_is_visible_in_later_scrutinee() {
+    infer(
+        r#"
+fn test(opt: Option<int>) -> Option<int> {
+  if let Some(x) = opt && let Some(y) = Some(x + 1) && y > x {
+    Some(y)
+  } else {
+    None
+  }
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn if_let_chain_without_else_is_unit() {
+    infer(
+        r#"
+fn test(opt: Option<int>) {
+  if let Some(value) = opt && value > 0 {
+    let _ = value
+  }
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn while_let_chain_binds_in_condition_and_body() {
+    infer(
+        r#"
+fn test(values: Slice<int>) -> int {
+  let mut i = 0
+  let mut total = 0
+  scan: while let Some(value) = values.get(i)
+    && value > 0
+    && let Some(scaled) = Some(value * 2)
+    && scaled < 100
+  {
+    i += 1
+    if scaled == 10 {
+      continue scan
+    }
+    total += scaled
+  }
+  total
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn if_let_chain_rejects_non_boolean_condition() {
+    infer(
+        r#"
+fn test(opt: Option<int>) {
+  if let Some(value) = opt && value {
+    let _ = value
+  }
+}
+"#,
+    )
+    .assert_infer_code("type_mismatch");
+}
+
+#[test]
+fn if_let_chain_rejects_mismatched_later_scrutinee() {
+    infer(
+        r#"
+fn test(opt: Option<int>) {
+  if let Some(value) = opt && let Some(next) = value {
+    let _ = next
+  }
+}
+"#,
+    )
+    .assert_resolve_code_count("variant_not_found", 1);
+}
+
+#[test]
+fn if_let_chain_bindings_do_not_leak_into_else() {
+    infer(
+        r#"
+fn test(opt: Option<int>) {
+  if let Some(value) = opt {
+    let _ = value
+  } else {
+    let _ = value
+  }
+}
+"#,
+    )
+    .assert_resolve_code_count("name_not_found", 1);
+}
+
+#[test]
+fn if_let_chain_generic_pattern_binds() {
+    infer(
+        r#"
+fn test<T>(value: Option<T>) -> Option<T> {
+  if let Some(item) = value && true {
+    Some(item)
+  } else {
+    None
+  }
+}
+"#,
+    )
+    .assert_no_errors();
+}

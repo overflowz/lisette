@@ -14,7 +14,7 @@ use crate::target::ir::bodies::{
 };
 use crate::target::ir::values::GoExpression;
 
-impl<'a, 'e> TreePlanner<'a, 'e> {
+impl<'planner, 'arms, 'provider, 'e> TreePlanner<'planner, 'arms, 'provider, 'e> {
     pub(super) fn render_chain_root(
         &mut self,
         statements: &mut Vec<Statement>,
@@ -218,11 +218,14 @@ impl<'a, 'e> TreePlanner<'a, 'e> {
             }
             let mut consumers: Vec<&Expression> = Vec::new();
             for &index in indices {
-                let arm = &self.arms[tests[index].arm.leaf().arm_index];
-                if let Some(guard) = arm.guard.as_deref() {
-                    consumers.push(guard);
-                }
-                consumers.push(&arm.expression);
+                let arm_index = tests[index].arm.leaf().arm_index;
+                let mut arm_consumers = self.arms[arm_index]
+                    .guard
+                    .as_deref()
+                    .into_iter()
+                    .collect::<Vec<_>>();
+                arm_consumers.extend(self.arm_consumers(arm_index));
+                consumers.extend(arm_consumers);
             }
             self.with_bindings(statements, &bindings, &consumers, |this, statements| {
                 this.lower_chain_group_bodies(statements, indices, tests, ctx);
