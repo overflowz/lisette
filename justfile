@@ -35,7 +35,7 @@ snap-accept:
 test-cli:
     cargo build -p lisette --locked
     cd bindgen && go build -o bin/bindgen .
-    cargo test -p tests --locked \
+    LIS_REQUIRE_GO=1 cargo test -p tests --locked \
         --test cli_language \
         --test cli_run \
         --test cli_cross \
@@ -48,11 +48,25 @@ test-cli:
 
 # `go_*` tests: Lisette against the Go toolchain. Name tests to run only those, e.g. `just test-go go_emit`.
 test-go +tests="go_emit go_rejections go_equivalents":
-    cargo test --profile go-tests -p tests --locked {{prepend("--test ", tests)}} -- --nocapture
+    LIS_REQUIRE_GO=1 cargo test --profile go-tests -p tests --locked {{prepend("--test ", tests)}} -- --nocapture
 
 # `fuzz_*` tests: random changes to test programs. `seconds` limits the run.
 test-fuzz seconds="600":
-    FUZZ_SECONDS={{seconds}} cargo test --release -p tests --locked --test fuzz_emit -- --nocapture
+    LIS_REQUIRE_FUZZ=1 LIS_REQUIRE_GO=1 FUZZ_SECONDS={{seconds}} cargo test --release -p tests --locked --test fuzz_emit -- --nocapture
+
+# Full local verification gate (no CI): formatting, clippy, unit/fast/LSP/CLI tests, Go emit/rejection/equivalence tests,
+# bindgen/prelude tests (with -race), and emitter fuzzing. Fails rather than skipping if `go` or `FUZZ_SECONDS` is missing.
+# Note: bindgen Go tests must use the pinned Go toolchain (`_pinned-go-toolchain`), not a newer system Go.
+verify fuzz_seconds="120":
+    just format-check
+    just lint
+    just test-unit
+    just test-fast
+    LIS_REQUIRE_GO=1 just test-cli
+    LIS_REQUIRE_GO=1 just test-go
+    LIS_REQUIRE_GO=1 LIS_REQUIRE_FUZZ=1 just test-fuzz {{fuzz_seconds}}
+    cd bindgen && GOTOOLCHAIN={{_pinned-go-toolchain}} go vet ./... && GOTOOLCHAIN={{_pinned-go-toolchain}} go test ./...
+    cd prelude && GOTOOLCHAIN={{_pinned-go-toolchain}} go vet ./... && GOTOOLCHAIN={{_pinned-go-toolchain}} go test -race ./...
 
 test-cov:
     cargo llvm-cov -p tests --test fast_suite --test fast_lsp --html --open

@@ -1,5 +1,6 @@
 //! Exercise `lis run` as a real process, which signals reach by PID.
 
+use crate::_harness::go::go_available;
 use crate::_harness::lis_binary;
 use std::fs;
 use std::io::{BufRead, BufReader};
@@ -10,7 +11,7 @@ const SIGTERM: i32 = 15;
 
 #[test]
 fn stopping_lis_run_stops_the_program() {
-    if Command::new("go").arg("version").output().is_err() {
+    if !go_available() {
         eprintln!("skipping stopping_lis_run_stops_the_program: `go` not found");
         return;
     }

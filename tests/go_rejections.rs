@@ -8,6 +8,8 @@ mod _harness;
 
 #[path = "go_rejections/aliases.rs"]
 mod aliases;
+#[path = "go_rejections/assignments.rs"]
+mod assignments;
 #[path = "go_rejections/bounds.rs"]
 mod bounds;
 #[path = "go_rejections/constant_contexts.rs"]
@@ -322,6 +324,11 @@ fn write_package(module: &Path, directory: &str, files: &GoFiles) {
         fs::create_dir_all(destination.parent().unwrap()).unwrap();
         fs::write(destination, source.replace(CASE_MODULE, &module_path)).unwrap();
     }
+}
+
+#[test]
+fn assignments_match_go() {
+    run_family(&assignments::FAMILY, assignments::cases);
 }
 
 #[test]

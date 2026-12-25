@@ -1,3 +1,4 @@
+use std::env;
 use std::fmt;
 use std::fs;
 use std::io::Write;
@@ -45,12 +46,18 @@ pub fn formatted_go(file: &OutputFile) -> String {
     gofmt(&file.to_go_unformatted()).unwrap_or_else(|error| panic!("{error}"))
 }
 
-/// Whether a working `go` command is on the path.
+/// Whether a working `go` command is on the path. Panics when `LIS_REQUIRE_GO` is set,
+/// so strict local gates can never silently pass by skipping Go verification.
 pub fn go_available() -> bool {
-    Command::new("go")
+    let available = Command::new("go")
         .arg("version")
         .output()
-        .is_ok_and(|output| output.status.success())
+        .is_ok_and(|output| output.status.success());
+    assert!(
+        available || env::var_os("LIS_REQUIRE_GO").is_none(),
+        "`go` toolchain not found on PATH, but LIS_REQUIRE_GO is set (refusing to skip Go verification)"
+    );
+    available
 }
 
 pub struct EmittedTest {

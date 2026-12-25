@@ -663,6 +663,10 @@ fn issue_body(new: &[(Report, String)], witness_problems: &[(String, Option<Stri
 #[test]
 fn random_programs_give_valid_go() {
     if env::var("FUZZ_SECONDS").is_err() {
+        assert!(
+            env::var_os("LIS_REQUIRE_FUZZ").is_none(),
+            "FUZZ_SECONDS is unset and LIS_REQUIRE_FUZZ is set (refusing to skip fuzz_emit)"
+        );
         eprintln!("skipping random_programs_give_valid_go: set FUZZ_SECONDS to run it");
         return;
     }
