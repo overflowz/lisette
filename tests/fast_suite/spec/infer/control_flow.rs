@@ -2611,6 +2611,159 @@ fn continue_in_while_loop_is_allowed() {
 }
 
 #[test]
+fn labeled_breaks_and_continues_target_enclosing_loops() {
+    infer(
+        r#"
+fn test(matrix: Slice<Slice<int>>) -> int {
+  let mut total = 0
+  search: for row in matrix {
+    for cell in row {
+      if cell < 0 {
+        continue search
+      }
+      if cell > 100 {
+        break search
+      }
+      total += cell
+    }
+  }
+  total
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn labeled_while_let_break_and_continue() {
+    infer(
+        r#"
+fn test(values: Slice<Option<int>>) -> int {
+  let mut i = 0
+  let mut sum = 0
+  scan: while let Some(value) = values[i] {
+    i += 1
+    if value < 0 {
+      continue scan
+    }
+    if value == 0 {
+      break scan
+    }
+    sum += value
+  }
+  sum
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn labeled_break_value_targets_outer_loop() {
+    infer(
+        r#"
+fn test(n: int) -> (int, int) {
+  let mut i = 0
+  find: loop {
+    let mut j = 0
+    scan: while j < n {
+      j += 1
+      if i + j == 5 {
+        break find (i, j)
+      }
+    }
+    i += 1
+  }
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn sequential_loops_may_reuse_the_same_label() {
+    infer(
+        r#"
+fn test() {
+  finish: for i in 0..2 {
+    break finish
+  }
+  finish: for i in 0..2 {
+    break finish
+  }
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn nested_loop_label_cannot_be_reused() {
+    infer(
+        r#"
+fn test() {
+  outer: loop {
+    outer: for i in 0..2 {
+      break outer
+    }
+  }
+}
+"#,
+    )
+    .assert_infer_code("duplicate_label");
+}
+
+#[test]
+fn labeled_continue_unknown_label_is_error() {
+    infer(
+        r#"
+fn test() {
+  loop {
+    continue missing
+  }
+}
+"#,
+    )
+    .assert_infer_code("unknown_label");
+}
+
+#[test]
+fn labeled_break_value_in_non_loop_is_error() {
+    infer(
+        r#"
+fn test() {
+  outer: for i in 0..2 {
+    break outer 1
+  }
+}
+"#,
+    )
+    .assert_infer_code("break_value_in_non_loop");
+}
+
+#[test]
+fn labeled_jump_cannot_cross_try_block() {
+    infer(
+        r#"
+fn work() -> Result<int, error> {
+  Ok(1)
+}
+
+fn test() {
+  outer: loop {
+    let _ = try {
+      let value = work()?
+      break outer
+      value
+    }
+  }
+}
+"#,
+    )
+    .assert_infer_code("try_block_break");
+}
+
+#[test]
 fn lambda_as_value() {
     infer(
         r#"

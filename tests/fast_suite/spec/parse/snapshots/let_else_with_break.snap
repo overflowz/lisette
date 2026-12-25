@@ -1,13 +1,6 @@
 ---
 source: tests/fast_suite/spec/parse/mod.rs
-description: |
-  
-  fn test() {
-    loop {
-      let Some(item) = iter.next() else { break; };
-      process(item);
-    }
-  }
+description: "\nfn test() {\n  loop {\n    let Some(item) = iter.next() else { break; };\n    process(item);\n  }\n}\n"
 ---
 [
     Function {
@@ -115,6 +108,7 @@ description: |
                                             items: [
                                                 Break {
                                                     value: None,
+                                                    label: None,
                                                     span: Span {
                                                         file_id: 0,
                                                         byte_offset: 62,
@@ -204,6 +198,7 @@ description: |
                                 byte_length: 74,
                             },
                         },
+                        label: None,
                         ty: Var {
                             id: uninferred,
                         },

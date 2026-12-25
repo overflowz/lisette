@@ -33,6 +33,12 @@ pub enum DeadCodeCause {
     DivergingCall,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Label {
+    pub name: EcoString,
+    pub span: Span,
+}
+
 #[derive(Clone, PartialEq)]
 pub struct Binding {
     pub pattern: Pattern,
@@ -1935,6 +1941,7 @@ pub enum Expression {
     },
     Loop {
         body: Box<Expression>,
+        label: Option<Label>,
         ty: Type,
         span: Span,
         id: ExpressionId,
@@ -1942,6 +1949,7 @@ pub enum Expression {
     While {
         condition: Box<Expression>,
         body: Box<Expression>,
+        label: Option<Label>,
         span: Span,
         id: ExpressionId,
     },
@@ -1949,6 +1957,7 @@ pub enum Expression {
         pattern: Pattern,
         scrutinee: Box<Expression>,
         body: Box<Expression>,
+        label: Option<Label>,
         span: Span,
         id: ExpressionId,
     },
@@ -1956,15 +1965,18 @@ pub enum Expression {
         binding: Box<Binding>,
         iterable: Box<Expression>,
         body: Box<Expression>,
+        label: Option<Label>,
         span: Span,
         id: ExpressionId,
     },
     Break {
         value: Option<Box<Expression>>,
+        label: Option<Label>,
         span: Span,
         id: ExpressionId,
     },
     Continue {
+        label: Option<Label>,
         span: Span,
         id: ExpressionId,
     },
@@ -2362,13 +2374,29 @@ impl Expression {
         }
     }
 
-    pub fn contains_break(&self) -> bool {
+    pub fn contains_break_target(&self, target_label: Option<&str>) -> bool {
+        self.contains_break_target_from(target_label, false)
+    }
+
+    fn contains_break_target_from(&self, target_label: Option<&str>, nested_loop: bool) -> bool {
         match self {
-            Expression::Break { .. } => true,
+            Expression::Break {
+                label: Some(label), ..
+            } => target_label == Some(label.name.as_str()),
+            Expression::Break { label: None, .. } => !nested_loop && target_label.is_none(),
+
+            Expression::Loop { body, .. }
+            | Expression::While { body, .. }
+            | Expression::WhileLet { body, .. }
+            | Expression::For { body, .. } => {
+                target_label.is_some_and(|_| body.contains_break_target_from(target_label, true))
+            }
 
             Expression::Block { items, .. }
             | Expression::TryBlock { items, .. }
-            | Expression::RecoverBlock { items, .. } => items.iter().any(Self::contains_break),
+            | Expression::RecoverBlock { items, .. } => items
+                .iter()
+                .any(|item| item.contains_break_target_from(target_label, nested_loop)),
 
             Expression::If {
                 condition,
@@ -2376,9 +2404,11 @@ impl Expression {
                 alternative,
                 ..
             } => {
-                condition.contains_break()
-                    || consequence.contains_break()
-                    || alternative.as_deref().is_some_and(Self::contains_break)
+                condition.contains_break_target_from(target_label, nested_loop)
+                    || consequence.contains_break_target_from(target_label, nested_loop)
+                    || alternative.as_deref().is_some_and(|alternative| {
+                        alternative.contains_break_target_from(target_label, nested_loop)
+                    })
             }
 
             Expression::IfLet {
@@ -2387,21 +2417,30 @@ impl Expression {
                 alternative,
                 ..
             } => {
-                scrutinee.contains_break()
-                    || consequence.contains_break()
-                    || alternative.expression().is_some_and(Self::contains_break)
+                scrutinee.contains_break_target_from(target_label, nested_loop)
+                    || consequence.contains_break_target_from(target_label, nested_loop)
+                    || alternative.expression().is_some_and(|alternative| {
+                        alternative.contains_break_target_from(target_label, nested_loop)
+                    })
             }
 
             Expression::Match { subject, arms, .. } => {
-                subject.contains_break() || arms.iter().any(|arm| arm.expression.contains_break())
+                subject.contains_break_target_from(target_label, nested_loop)
+                    || arms.iter().any(|arm| {
+                        arm.expression
+                            .contains_break_target_from(target_label, nested_loop)
+                    })
             }
 
             Expression::Paren { expression, .. }
             | Expression::Unary { expression, .. }
-            | Expression::Cast { expression, .. } => expression.contains_break(),
+            | Expression::Cast { expression, .. } => {
+                expression.contains_break_target_from(target_label, nested_loop)
+            }
 
             Expression::Binary { left, right, .. } => {
-                left.contains_break() || right.contains_break()
+                left.contains_break_target_from(target_label, nested_loop)
+                    || right.contains_break_target_from(target_label, nested_loop)
             }
 
             Expression::Call {
@@ -2410,25 +2449,37 @@ impl Expression {
                 spread,
                 ..
             } => {
-                expression.contains_break()
-                    || args.iter().any(Self::contains_break)
-                    || spread.as_deref().is_some_and(Self::contains_break)
+                expression.contains_break_target_from(target_label, nested_loop)
+                    || args
+                        .iter()
+                        .any(|arg| arg.contains_break_target_from(target_label, nested_loop))
+                    || spread.as_deref().is_some_and(|spread| {
+                        spread.contains_break_target_from(target_label, nested_loop)
+                    })
             }
 
             Expression::Select { arms, .. } => arms.iter().any(|arm| match arm {
                 SelectArm::Receive { body, .. }
                 | SelectArm::Send { body, .. }
-                | SelectArm::WildCard { body, .. } => body.contains_break(),
-                SelectArm::MatchReceive { arms, .. } => {
-                    arms.iter().any(|a| a.expression.contains_break())
+                | SelectArm::WildCard { body, .. } => {
+                    body.contains_break_target_from(target_label, nested_loop)
                 }
+                SelectArm::MatchReceive { arms, .. } => arms.iter().any(|arm| {
+                    arm.expression
+                        .contains_break_target_from(target_label, nested_loop)
+                }),
             }),
 
             Expression::Let { value, mode, .. } => {
-                value.contains_break() || mode.else_block().is_some_and(Self::contains_break)
+                value.contains_break_target_from(target_label, nested_loop)
+                    || mode.else_block().is_some_and(|block| {
+                        block.contains_break_target_from(target_label, nested_loop)
+                    })
             }
 
-            Expression::Assignment { value, .. } => value.contains_break(),
+            Expression::Assignment { value, .. } => {
+                value.contains_break_target_from(target_label, nested_loop)
+            }
 
             _ => false,
         }
@@ -2488,8 +2539,8 @@ impl Expression {
                 expression.diverges()
             }
 
-            Expression::Loop { body, .. } => {
-                if !body.contains_break() {
+            Expression::Loop { body, label, .. } => {
+                if !body.contains_break_target(label.as_ref().map(|label| label.name.as_str())) {
                     Some(DeadCodeCause::InfiniteLoop)
                 } else {
                     None

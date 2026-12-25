@@ -1,12 +1,6 @@
 ---
 source: tests/fast_suite/spec/parse/mod.rs
-description: |
-  
-  fn test() {
-    loop {
-      print("forever");
-    }
-  }
+description: "\nfn test() {\n  loop {\n    print(\"forever\");\n  }\n}\n"
 ---
 [
     Function {
@@ -86,6 +80,7 @@ description: |
                                 byte_length: 27,
                             },
                         },
+                        label: None,
                         ty: Var {
                             id: uninferred,
                         },

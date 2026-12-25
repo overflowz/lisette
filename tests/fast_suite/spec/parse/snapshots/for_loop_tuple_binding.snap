@@ -1,12 +1,6 @@
 ---
 source: tests/fast_suite/spec/parse/mod.rs
-description: |
-  
-  fn test(map_data: Map<string, int>) {
-    for (key, value) in map_data {
-      print(key, value);
-    }
-  }
+description: "\nfn test(map_data: Map<string, int>) {\n  for (key, value) in map_data {\n    print(key, value);\n  }\n}\n"
 ---
 [
     Function {
@@ -201,6 +195,7 @@ description: |
                                 byte_length: 28,
                             },
                         },
+                        label: None,
                         span: Span {
                             file_id: 0,
                             byte_offset: 41,

@@ -29,23 +29,73 @@ impl Interception {
 pub(in crate::lowering) fn legalize_source_loop(
     body: &mut LoweredBlock,
     target: LoopId,
-) -> Option<String> {
-    let mut legalizer = Legalizer::new(target);
+    label: &str,
+) {
+    let mut legalizer = Legalizer::new(target, label);
     legalizer.walk_block(body, Interception::None);
-    legalizer.label
 }
 
-struct Legalizer {
-    target: LoopId,
-    label: Option<String>,
+pub(in crate::lowering) fn block_uses_label(block: &LoweredBlock, label: &str) -> bool {
+    block
+        .statements
+        .iter()
+        .any(|statement| statement_uses_label(&statement.kind, label))
 }
 
-impl Legalizer {
-    fn new(target: LoopId) -> Self {
-        Self {
-            target,
-            label: None,
+fn statement_uses_label(statement: &LoweredStatement, label: &str) -> bool {
+    match statement {
+        LoweredStatement::Break(LoopTransfer::Labeled(target))
+        | LoweredStatement::Continue(LoopTransfer::Labeled(target)) => target == label,
+        LoweredStatement::If(plan) => {
+            block_uses_label(&plan.then_body, label) || else_uses_label(&plan.else_arm, label)
         }
+        LoweredStatement::Loop(plan) => block_uses_label(&plan.body, label),
+        LoweredStatement::Block(body) => block_uses_label(body, label),
+        LoweredStatement::Select(plan) => plan
+            .arms
+            .iter()
+            .any(|arm| block_uses_label(arm.body(), label)),
+        LoweredStatement::Switch(plan) => {
+            plan.cases
+                .iter()
+                .any(|case| block_uses_label(&case.body, label))
+                || plan
+                    .default
+                    .as_ref()
+                    .is_some_and(|body| block_uses_label(body, label))
+        }
+        LoweredStatement::Break(_)
+        | LoweredStatement::Continue(_)
+        | LoweredStatement::Assign(_)
+        | LoweredStatement::Return(_)
+        | LoweredStatement::Const(_)
+        | LoweredStatement::Async { .. }
+        | LoweredStatement::Define(_)
+        | LoweredStatement::VarDeclaration { .. }
+        | LoweredStatement::Discard { .. }
+        | LoweredStatement::ExpressionStatement { .. }
+        | LoweredStatement::UnreachablePanic => false,
+    }
+}
+
+fn else_uses_label(arm: &ElseArm, label: &str) -> bool {
+    match arm {
+        ElseArm::None => false,
+        ElseArm::ElseIf(plan) => {
+            block_uses_label(&plan.then_body, label) || else_uses_label(&plan.else_arm, label)
+        }
+        ElseArm::Else(body) => block_uses_label(body, label),
+    }
+}
+
+struct Legalizer<'label> {
+    target: LoopId,
+    label: &'label str,
+}
+
+impl<'label> Legalizer<'label> {
+    fn new(target: LoopId, label: &'label str) -> Self {
+        Self { target, label }
     }
 
     fn walk_block(&mut self, block: &mut LoweredBlock, interception: Interception) {
@@ -58,7 +108,7 @@ impl Legalizer {
         }
     }
 
-    fn resolve_transfer(&mut self, transfer: &mut LoopTransfer, intercepted: bool) {
+    fn resolve_transfer(&self, transfer: &mut LoopTransfer, intercepted: bool) {
         let LoopTransfer::Source(target) = transfer else {
             return;
         };
@@ -67,11 +117,7 @@ impl Legalizer {
         }
 
         if intercepted {
-            let label_number = self.target.0 + 1;
-            let label = self
-                .label
-                .get_or_insert_with(|| format!("loop_{label_number}"));
-            *transfer = LoopTransfer::Labeled(label.clone());
+            *transfer = LoopTransfer::Labeled(self.label.to_string());
         } else {
             *transfer = LoopTransfer::Unlabeled;
         }

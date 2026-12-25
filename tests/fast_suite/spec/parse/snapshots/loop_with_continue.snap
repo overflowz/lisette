@@ -1,15 +1,6 @@
 ---
 source: tests/fast_suite/spec/parse/mod.rs
-description: |
-  
-  fn test() {
-    loop {
-      if skip_this() {
-        continue;
-      }
-      process();
-    }
-  }
+description: "\nfn test() {\n  loop {\n    if skip_this() {\n      continue;\n    }\n    process();\n  }\n}\n"
 ---
 [
     Function {
@@ -68,6 +59,7 @@ description: |
                                     consequence: Block {
                                         items: [
                                             Continue {
+                                                label: None,
                                                 span: Span {
                                                     file_id: 0,
                                                     byte_offset: 49,
@@ -134,6 +126,7 @@ description: |
                                 byte_length: 63,
                             },
                         },
+                        label: None,
                         ty: Var {
                             id: uninferred,
                         },

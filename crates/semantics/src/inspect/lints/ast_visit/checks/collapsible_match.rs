@@ -2,7 +2,7 @@ use crate::inspect::lints::span_edit::span_text;
 use crate::inspect::walk::{ClaimKind, FileVisitState};
 use diagnostics::lint;
 use diagnostics::{Edit, Fix};
-use syntax::ast::{Expression, Pattern, Span};
+use syntax::ast::{Expression, Label, Pattern, Span};
 
 use super::helpers::{
     expression_text, expressions_equivalent, is_bare_identifier, is_catch_all, mentions_identifier,
@@ -166,20 +166,41 @@ fn single_field_binding_name(pattern: &Pattern) -> Option<&str> {
     Some(identifier.as_str())
 }
 
+fn same_label(outer: &Option<Label>, inner: &Option<Label>) -> bool {
+    outer.as_ref().map(|label| label.name.as_str())
+        == inner.as_ref().map(|label| label.name.as_str())
+}
+
 fn fallbacks_equivalent(outer: Option<&Expression>, inner: Option<&Expression>) -> bool {
     match (outer, inner) {
         (None, None) | (Some(Expression::Unit { .. }), Some(Expression::Unit { .. })) => true,
         (Some(outer), Some(inner)) => match (outer, inner) {
-            (Expression::Continue { .. }, Expression::Continue { .. }) => true,
-            (Expression::Break { value: outer, .. }, Expression::Break { value: inner, .. }) => {
-                match (outer, inner) {
-                    (None, None) => true,
-                    (Some(outer), Some(inner)) => {
-                        fallbacks_equivalent(Some(unwrap_block(outer)), Some(unwrap_block(inner)))
-                    }
-                    _ => false,
+            (
+                Expression::Continue {
+                    label: outer_label, ..
+                },
+                Expression::Continue {
+                    label: inner_label, ..
+                },
+            ) => same_label(outer_label, inner_label),
+            (
+                Expression::Break {
+                    value: outer,
+                    label: outer_label,
+                    ..
+                },
+                Expression::Break {
+                    value: inner,
+                    label: inner_label,
+                    ..
+                },
+            ) if same_label(outer_label, inner_label) => match (outer, inner) {
+                (None, None) => true,
+                (Some(outer), Some(inner)) => {
+                    fallbacks_equivalent(Some(unwrap_block(outer)), Some(unwrap_block(inner)))
                 }
-            }
+                _ => false,
+            },
             (
                 Expression::Return {
                     expression: outer, ..

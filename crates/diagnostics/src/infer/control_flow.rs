@@ -130,6 +130,23 @@ pub fn continue_outside_loop(span: Span) -> LisetteDiagnostic {
         .help("`continue` can only be used inside `loop`, `for`, or `while`")
 }
 
+pub fn unknown_loop_label(keyword: &str, label: &str, span: Span) -> LisetteDiagnostic {
+    LisetteDiagnostic::error(format!("Unknown loop label `{label}`"))
+        .infer_code("unknown_label")
+        .label(&span, format!("no enclosing loop is labeled `{label}`"))
+        .help(format!(
+            "Check the label name, or move the `{keyword}` inside the loop labeled `{label}`"
+        ))
+}
+
+pub fn duplicate_loop_label(label: &str, first_span: Span, second_span: Span) -> LisetteDiagnostic {
+    LisetteDiagnostic::error(format!("Duplicate loop label `{label}`"))
+        .infer_code("duplicate_label")
+        .label(&first_span, "first label with this name")
+        .label(&second_span, "label reused on a nested loop")
+        .help("Use a different name for the nested loop")
+}
+
 pub fn nested_function(span: Span) -> LisetteDiagnostic {
     LisetteDiagnostic::error("Nested function declaration")
         .infer_code("nested_function")

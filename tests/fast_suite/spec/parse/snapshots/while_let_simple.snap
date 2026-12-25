@@ -1,14 +1,6 @@
 ---
 source: tests/fast_suite/spec/parse/mod.rs
-description: |
-  
-  fn test(items: Slice<Option<int>>) {
-    let mut i = 0;
-    while let Some(x) = items[i] {
-      print(x);
-      i = i + 1;
-    }
-  }
+description: "\nfn test(items: Slice<Option<int>>) {\n  let mut i = 0;\n  while let Some(x) = items[i] {\n    print(x);\n    i = i + 1;\n  }\n}\n"
 ---
 [
     Function {
@@ -320,6 +312,7 @@ description: |
                                 byte_length: 34,
                             },
                         },
+                        label: None,
                         span: Span {
                             file_id: 0,
                             byte_offset: 57,

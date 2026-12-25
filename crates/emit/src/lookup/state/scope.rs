@@ -6,6 +6,7 @@ use super::local_names::LocalNames;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::lookup::facts::emit_facts::EmitFacts;
+use crate::lookup::facts::package_names::PackageNames;
 use crate::lookup::facts::reusable_bindings::ReusableBindings;
 use crate::lookup::facts::value_layout::ValueLayout;
 use crate::lookup::state::bindings::{
@@ -61,6 +62,7 @@ struct FunctionScope {
     test_handle: Option<GoIdentifier>,
     loops: Vec<LoopContext>,
     assign_targets: Vec<GoIdentifier>,
+    labels: FxHashSet<String>,
 }
 
 impl FunctionScope {
@@ -71,6 +73,7 @@ impl FunctionScope {
             test_handle: None,
             loops: Vec::new(),
             assign_targets: Vec::new(),
+            labels: FxHashSet::default(),
         }
     }
 }
@@ -578,12 +581,48 @@ impl ScopeState {
         self.pop_frame();
     }
 
-    pub(crate) fn push_loop(&mut self, result: Option<LoopSlot>) {
+    pub(crate) fn push_loop(&mut self, result: Option<LoopSlot>, source_label: Option<&str>) {
         let id = LoopId(self.next_loop_id);
         self.next_loop_id += 1;
-        self.current_function_mut()
+        let hint = source_label
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("loop_{}", id.0 + 1));
+        let go_label = self.fresh_loop_label(&hint);
+        self.current_function_mut().loops.push(LoopContext {
+            id,
+            result,
+            source_label: source_label.map(str::to_string),
+            go_label,
+        });
+    }
+
+    pub(crate) fn fresh_loop_label(&mut self, hint: &str) -> String {
+        let labels = self.current_function().labels.clone();
+        let candidate = super::local_names::fresh_label_name(hint, |name| labels.contains(name));
+        self.current_function_mut().labels.insert(candidate.clone());
+        candidate
+    }
+
+    pub(crate) fn fresh_generated_loop_label(
+        &mut self,
+        hint: &str,
+        package: &PackageNames,
+    ) -> String {
+        let labels = self.current_function().labels.clone();
+        let candidate = super::local_names::fresh_label_name(hint, |name| {
+            self.is_go_name_taken(name, package) || labels.contains(name)
+        });
+        self.issue_go_name(&candidate);
+        self.current_function_mut().labels.insert(candidate.clone());
+        candidate
+    }
+
+    pub(crate) fn loop_for_label(&self, label: &str) -> Option<&LoopContext> {
+        self.current_function()
             .loops
-            .push(LoopContext { id, result });
+            .iter()
+            .rev()
+            .find(|context| context.source_label.as_deref() == Some(label))
     }
 
     pub(crate) fn pop_loop(&mut self) {

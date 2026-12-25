@@ -1,14 +1,6 @@
 ---
 source: tests/fast_suite/spec/parse/mod.rs
-description: |
-  
-  fn test() {
-    loop {
-      if should_stop() {
-        break;
-      }
-    }
-  }
+description: "\nfn test() {\n  loop {\n    if should_stop() {\n      break;\n    }\n  }\n}\n"
 ---
 [
     Function {
@@ -68,6 +60,7 @@ description: |
                                         items: [
                                             Break {
                                                 value: None,
+                                                label: None,
                                                 span: Span {
                                                     file_id: 0,
                                                     byte_offset: 51,
@@ -104,6 +97,7 @@ description: |
                                 byte_length: 47,
                             },
                         },
+                        label: None,
                         ty: Var {
                             id: uninferred,
                         },

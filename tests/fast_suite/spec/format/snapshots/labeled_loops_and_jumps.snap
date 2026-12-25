@@ -1,0 +1,23 @@
+---
+source: tests/fast_suite/spec/format/mod.rs
+description: "fn test(grid: Slice<Slice<int>>) -> int {\n  let mut total = 0\n  search: for row in grid {\n    for cell in row {\n      if cell < 0 {\n        continue search;\n      }\n      if cell == 0 {\n        break search;\n      }\n      total += cell;\n    }\n  }\n  let pair = find: loop {\n    let mut i = 0\n    scan: while i < 10 {\n      i += 1\n      if i == 3 {\n        continue scan;\n      }\n      if total > 0 {\n        break find (i, total);\n      }\n    }\n  }\n  pair.0\n}"
+---
+fn test(grid: Slice<Slice<int>>) -> int {
+  let mut total = 0
+  search: for row in grid {
+    for cell in row {
+      if cell < 0 { continue search }
+      if cell == 0 { break search }
+      total += cell
+    }
+  }
+  let pair = find: loop {
+    let mut i = 0
+    scan: while i < 10 {
+      i += 1
+      if i == 3 { continue scan }
+      if total > 0 { break find (i, total) }
+    }
+  }
+  pair.0
+}

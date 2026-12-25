@@ -1,0 +1,48 @@
+fn search(rows: Slice<Slice<int>>, target: int) -> Option<(int, int)> {
+  let mut found = None
+  outer: for (row_index, row) in rows.enumerate() {
+    for (column_index, value) in row.enumerate() {
+      if value < 0 {
+        continue outer
+      }
+      if value == target {
+        found = Some((row_index, column_index))
+        break outer
+      }
+    }
+  }
+  found
+}
+
+fn first_pair(n: int) -> (int, int) {
+  let mut i = 0
+  find: loop {
+    let mut j = 0
+    scan: while j < n {
+      j += 1
+      if i + j == 3 {
+        continue scan
+      }
+      if i + j >= 5 {
+        break find (i, j)
+      }
+    }
+    i += 1
+  }
+}
+
+fn options(values: Slice<Option<int>>) -> int {
+  let mut i = 0
+  let mut total = 0
+  scan: while let Some(value) = values[i] {
+    i += 1
+    if value < 0 {
+      continue scan
+    }
+    if value == 0 {
+      break scan
+    }
+    total += value
+  }
+  total
+}

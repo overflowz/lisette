@@ -6,6 +6,10 @@ use crate::lookup::facts::package_names::PackageNames;
 use crate::target::ir::local::{GoIdentifier, LocalId};
 use crate::target::names::go_name;
 
+pub(super) fn fresh_label_name(hint: &str, taken: impl Fn(&str) -> bool) -> String {
+    go_name::fresh_suffixed(hint, taken)
+}
+
 #[derive(Clone, Default)]
 pub(super) struct LocalNames {
     issued: FxHashSet<String>,
@@ -192,7 +196,11 @@ impl ScopeState {
         self.declares_type_param(spelling) || package.is_package_block_name(spelling)
     }
 
-    fn is_go_name_taken(&self, go_name: &str, package: &PackageNames) -> bool {
+    pub(super) fn issue_go_name(&mut self, go_name: &str) {
+        self.names.issued.insert(go_name.to_string());
+    }
+
+    pub(super) fn is_go_name_taken(&self, go_name: &str, package: &PackageNames) -> bool {
         self.is_reserved_spelling(go_name, package)
             || self.names.issued.contains(go_name)
             || self.has_binding_for_go_name(go_name)

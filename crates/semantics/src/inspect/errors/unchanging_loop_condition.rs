@@ -7,10 +7,13 @@ use crate::model::facts::BindingFact;
 
 pub(super) fn check(expression: &Expression, state: &FileVisitState) {
     if let Expression::While {
-        condition, body, ..
+        condition,
+        body,
+        label,
+        ..
     } = expression
         && condition_is_unchanging(condition, state.facts.bindings())
-        && !body_has_exit(body)
+        && !body_has_exit(body, label.as_ref().map(|label| label.name.as_str()))
     {
         state
             .sink
@@ -62,8 +65,8 @@ fn is_built_from_unmutated_bindings(
     }
 }
 
-fn body_has_exit(body: &Expression) -> bool {
-    body.contains_break() || contains_function_exit(body, TryContext::Outside)
+fn body_has_exit(body: &Expression, label: Option<&str>) -> bool {
+    body.contains_break_target(label) || contains_function_exit(body, TryContext::Outside)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

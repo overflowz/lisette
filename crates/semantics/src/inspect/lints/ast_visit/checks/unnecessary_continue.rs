@@ -16,7 +16,10 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     let Expression::Block { items, .. } = body.as_ref() else {
         return;
     };
-    let Some(Expression::Continue { span, .. }) = items.last() else {
+    let Some(Expression::Continue {
+        label: None, span, ..
+    }) = items.last()
+    else {
         return;
     };
 

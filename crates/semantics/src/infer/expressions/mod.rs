@@ -104,6 +104,7 @@ impl InferCtx<'_> {
         inferred
     }
 
+    #[expect(clippy::too_many_lines)]
     fn infer_expression_kind(
         &mut self,
         expression: Expression,
@@ -164,30 +165,47 @@ impl InferCtx<'_> {
                 expression, span, ..
             } => self.infer_paren(expression, span, position, is_subexpression, operation),
 
-            Expression::Loop { body, span, .. } => self.infer_loop(body, span, position),
+            Expression::Loop {
+                body, label, span, ..
+            } => self.infer_loop(body, loops::LoopHead { label, span }, position),
 
             Expression::While {
                 condition,
                 body,
+                label,
                 span,
                 ..
-            } => self.infer_while(condition, body, span, position),
+            } => self.infer_while(condition, body, loops::LoopHead { label, span }, position),
 
             Expression::WhileLet {
                 pattern,
                 scrutinee,
                 body,
+                label,
                 span,
                 ..
-            } => self.infer_while_let(pattern, scrutinee, body, span, position),
+            } => self.infer_while_let(
+                pattern,
+                scrutinee,
+                body,
+                loops::LoopHead { label, span },
+                position,
+            ),
 
             Expression::For {
                 binding,
                 iterable,
                 body,
+                label,
                 span,
                 ..
-            } => self.infer_for(*binding, iterable, body, span, position),
+            } => self.infer_for(
+                *binding,
+                iterable,
+                body,
+                loops::LoopHead { label, span },
+                position,
+            ),
 
             Expression::Task {
                 expression, span, ..
@@ -409,10 +427,12 @@ impl InferCtx<'_> {
                 ..
             } => self.infer_cast(expression, target_type, span, expected_ty),
 
-            Expression::Break { value, span, .. } => {
-                self.infer_break(value, span, is_subexpression)
+            Expression::Break {
+                value, label, span, ..
+            } => self.infer_break(value, label, span, is_subexpression),
+            Expression::Continue { label, span, .. } => {
+                self.infer_continue(label, span, is_subexpression)
             }
-            Expression::Continue { span, .. } => self.infer_continue(span, is_subexpression),
 
             Expression::Block { .. }
             | Expression::Let { .. }

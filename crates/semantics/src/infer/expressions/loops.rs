@@ -5,7 +5,7 @@ use std::mem;
 use crate::infer::core::context::{InferCtx, LoopContext};
 use crate::model::store::Store;
 use crate::task::EnvResolve;
-use syntax::ast::{Binding, BindingId, BindingKind, Expression, Pattern, Span};
+use syntax::ast::{Binding, BindingId, BindingKind, Expression, Label, Pattern, Span};
 use syntax::program::ValueUseKey;
 use syntax::type_queries;
 use syntax::type_queries::IterSeqKind;
@@ -13,6 +13,11 @@ use syntax::types::{IterableKind, SimpleKind, Type, TypeKind};
 
 use crate::infer::core::position::Position;
 use crate::infer::rules::LoopExit;
+
+pub(super) struct LoopHead {
+    pub(super) label: Option<Label>,
+    pub(super) span: Span,
+}
 
 fn collect_nested_loop_and_lambda_spans(
     expression: &Expression,
@@ -36,11 +41,16 @@ impl InferCtx<'_> {
     pub(super) fn infer_loop(
         &mut self,
         body: Box<Expression>,
-        span: Span,
+        head: LoopHead,
         position: Position<'_>,
     ) -> Expression {
+        let LoopHead { label, span } = head;
+        if let Some(label) = &label {
+            self.check_duplicate_loop_label(label);
+        }
+
         let break_ty = self.new_type_var();
-        let breaks = body.contains_break();
+        let breaks = body.contains_break_target(label.as_ref().map(|label| label.name.as_str()));
         if breaks
             && let Position::Value(expected_ty) = position
             && !expected_ty.resolve_in(&self.env).is_variable()
@@ -54,6 +64,7 @@ impl InferCtx<'_> {
             LoopContext::Value {
                 ty: break_ty.clone(),
                 result: id,
+                label: label.clone(),
             },
             |this| this.infer_root_expression(*body, Position::Statement),
         );
@@ -67,6 +78,7 @@ impl InferCtx<'_> {
         Expression::Loop {
             id,
             body: new_body.into(),
+            label,
             ty: loop_type,
             span,
         }
@@ -76,9 +88,14 @@ impl InferCtx<'_> {
         &mut self,
         condition: Box<Expression>,
         body: Box<Expression>,
-        span: Span,
+        head: LoopHead,
         position: Position<'_>,
     ) -> Expression {
+        let LoopHead { label, span } = head;
+        if let Some(label) = &label {
+            self.check_duplicate_loop_label(label);
+        }
+
         self.unify_statement_loop(position, &span, "while");
         self.record_parenthesized_condition(&condition, "while");
 
@@ -87,14 +104,18 @@ impl InferCtx<'_> {
             self.sink.push(infer::propagate_in_condition(span));
         }
 
-        let new_body = self.with_loop(LoopContext::Statement, |s| {
-            s.infer_root_expression(*body, Position::Statement)
-        });
+        let new_body = self.with_loop(
+            LoopContext::Statement {
+                label: label.clone(),
+            },
+            |s| s.infer_root_expression(*body, Position::Statement),
+        );
 
         Expression::While {
             id: self.fresh_expression_id(),
             condition: new_condition.into(),
             body: new_body.into(),
+            label,
             span,
         }
     }
@@ -104,9 +125,14 @@ impl InferCtx<'_> {
         pattern: Pattern,
         scrutinee: Box<Expression>,
         body: Box<Expression>,
-        span: Span,
+        head: LoopHead,
         position: Position<'_>,
     ) -> Expression {
+        let LoopHead { label, span } = head;
+        if let Some(label) = &label {
+            self.check_duplicate_loop_label(label);
+        }
+
         self.unify_statement_loop(position, &span, "while");
 
         let scrutinee_ty = self.new_type_var();
@@ -121,9 +147,12 @@ impl InferCtx<'_> {
         let (new_pattern, new_body) = self.with_scope(region, |this| {
             let new_pattern =
                 this.infer_pattern(pattern, resolved_scrutinee_ty, BindingKind::WhileLet);
-            let new_body = this.with_loop(LoopContext::Statement, |s| {
-                s.infer_root_expression(*body, Position::Statement)
-            });
+            let new_body = this.with_loop(
+                LoopContext::Statement {
+                    label: label.clone(),
+                },
+                |s| s.infer_root_expression(*body, Position::Statement),
+            );
             (new_pattern, new_body)
         });
 
@@ -132,6 +161,7 @@ impl InferCtx<'_> {
             pattern: new_pattern,
             scrutinee: new_scrutinee.into(),
             body: new_body.into(),
+            label,
             span,
         }
     }
@@ -141,9 +171,14 @@ impl InferCtx<'_> {
         binding: Binding,
         iterable: Box<Expression>,
         body: Box<Expression>,
-        span: Span,
+        head: LoopHead,
         position: Position<'_>,
     ) -> Expression {
+        let LoopHead { label, span } = head;
+        if let Some(label) = &label {
+            self.check_duplicate_loop_label(label);
+        }
+
         let store = self.store;
         self.unify_statement_loop(position, &span, "for");
 
@@ -217,9 +252,12 @@ impl InferCtx<'_> {
                 }
             }
 
-            let new_body = this.with_loop(LoopContext::Statement, |s| {
-                s.infer_root_expression(*body, Position::Statement)
-            });
+            let new_body = this.with_loop(
+                LoopContext::Statement {
+                    label: label.clone(),
+                },
+                |s| s.infer_root_expression(*body, Position::Statement),
+            );
             if let Some(binding_id) = element_binding_id {
                 this.report_dead_loop_copy_writes(binding_id, &new_body);
             }
@@ -233,6 +271,7 @@ impl InferCtx<'_> {
             binding: Box::new(new_binding),
             iterable: new_iterable.into(),
             body: new_body.into(),
+            label,
             span,
         }
     }
@@ -417,6 +456,7 @@ impl InferCtx<'_> {
     pub(super) fn infer_break(
         &mut self,
         value: Option<Box<Expression>>,
+        label: Option<Label>,
         span: Span,
         is_subexpression: bool,
     ) -> Expression {
@@ -424,30 +464,40 @@ impl InferCtx<'_> {
             self.sink
                 .push(infer::control_flow_in_expression("break", span));
         }
-        self.check_loop_exit(span, LoopExit::Break);
+        let target_index = match &label {
+            Some(label) => self.resolve_labeled_loop(label, LoopExit::Break, span),
+            None => {
+                self.check_loop_exit(span, LoopExit::Break);
+                self.loop_depth().checked_sub(1)
+            }
+        };
+        let target = target_index
+            .and_then(|index| self.loop_context_at(index))
+            .cloned();
 
         let new_value = if let Some(val) = value {
-            let break_ty = match self.loop_break_type().cloned() {
-                Some(break_ty) => break_ty,
-                None if self.is_inside_loop() => {
+            let break_ty = match target.as_ref().and_then(LoopContext::break_type) {
+                Some(break_ty) => break_ty.clone(),
+                None if target.is_some() => {
                     Type::error(self.sink.report(infer::break_value_in_non_loop(span)))
                 }
-                None => Type::error(
-                    self.sink
-                        .delay_error("a `break` value outside a loop has no diagnostic"),
-                ),
+                None => Type::error(self.sink.delay_error(if label.is_some() {
+                    "a labeled `break` with a value and no target has no diagnostic"
+                } else {
+                    "a `break` value outside a loop has no diagnostic"
+                })),
             };
 
             let inferred = self.with_value_context(|s| s.infer_expression(*val, &break_ty));
-            if let Some(result) = self.loop_result() {
+            if let Some(result) = target.as_ref().and_then(LoopContext::result) {
                 self.facts
                     .add_value_suppliers(result, vec![ValueUseKey::value(&inferred)]);
             }
             Some(Box::new(inferred))
         } else {
-            if let Some(break_ty) = self.loop_break_type().cloned() {
+            if let Some(break_ty) = target.as_ref().and_then(LoopContext::break_type) {
                 let unit = Type::unit();
-                self.unify(&break_ty, &unit, &span);
+                self.unify(break_ty, &unit, &span);
             }
             None
         };
@@ -455,19 +505,31 @@ impl InferCtx<'_> {
         Expression::Break {
             id: self.fresh_expression_id(),
             value: new_value,
+            label,
             span,
         }
     }
 
-    pub(super) fn infer_continue(&self, span: Span, is_subexpression: bool) -> Expression {
+    pub(super) fn infer_continue(
+        &self,
+        label: Option<Label>,
+        span: Span,
+        is_subexpression: bool,
+    ) -> Expression {
         if is_subexpression {
             self.sink
                 .push(infer::control_flow_in_expression("continue", span));
         }
-        self.check_loop_exit(span, LoopExit::Continue);
+        match &label {
+            Some(label) => {
+                self.resolve_labeled_loop(label, LoopExit::Continue, span);
+            }
+            None => self.check_loop_exit(span, LoopExit::Continue),
+        }
 
         Expression::Continue {
             id: self.fresh_expression_id(),
+            label,
             span,
         }
     }

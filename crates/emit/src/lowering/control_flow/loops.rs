@@ -4,7 +4,7 @@ use crate::lookup::facts::queries::dereference_refs;
 use crate::lookup::facts::queries::go_name_for_binding;
 use crate::lookup::state::enclosing::LoopSlot;
 use crate::lowering::calls::predicates::strip_negations;
-use crate::lowering::control_flow::targets::legalize_source_loop;
+use crate::lowering::control_flow::targets::{block_uses_label, legalize_source_loop};
 use crate::lowering::expressions::operand_order::OrderedOperand;
 use crate::lowering::patterns::binding_declarations::pattern_has_bindings;
 use crate::lowering::patterns::sites::PatternSubject;
@@ -21,7 +21,7 @@ use crate::target::ir::go_expression::{GoBinaryOperator, GoUnaryOperator};
 use crate::target::ir::local::GoIdentifier;
 use crate::target::ir::values::{CaptureBoundary, ConstantKind, GoExpression};
 use crate::target::names::go_name::{GoExport, RANGE_END_FIELD, RANGE_START_FIELD};
-use syntax::ast::{Binding, Expression, Literal, Pattern};
+use syntax::ast::{Binding, Expression, Label, Literal, Pattern};
 use syntax::program::CallOperation;
 use syntax::resolution::NativeTypeKind;
 use syntax::types::{IterableKind, RangeKind, Type, TypeKind};
@@ -46,11 +46,12 @@ impl Planner<'_> {
         binding: &Binding,
         iterable: &Expression,
         body: &Expression,
+        label: Option<&Label>,
     ) -> Vec<Statement> {
         let kind = self.facts.checked(full_expression).iterable_kind();
         let shape = classify_for(&self.facts, binding, iterable, kind);
 
-        let statements = self.with_loop(None, |this| {
+        let statements = self.with_loop(None, label, |this| {
             let (prologue, header, lowered_body) = match shape {
                 ForShape::Range(range) => this.lower_range_for(binding, range, body),
                 ForShape::StoredRange(range) => {
@@ -507,6 +508,7 @@ impl Planner<'_> {
         &mut self,
         body: &Expression,
         ty: &Type,
+        label: Option<&Label>,
     ) -> ValuePlan {
         let (result_var, declaration) = self.operand_temp_declaration(ty);
         let result = GoExpression::identifier(result_var.clone());
@@ -514,7 +516,7 @@ impl Planner<'_> {
             target: result,
             ty: ty.clone(),
         };
-        let plan = self.with_loop(Some(slot), |this| {
+        let plan = self.with_loop(Some(slot), label, |this| {
             this.lower_loop_with_header(LoopHeader::Infinite, body)
         });
         ValuePlan::captured(
@@ -529,13 +531,20 @@ impl Planner<'_> {
         pattern: &Pattern,
         scrutinee: &Expression,
         body: &Expression,
+        label: Option<&Label>,
     ) -> Vec<Statement> {
-        let body = self.with_loop(None, |this| this.lower_while_let(pattern, scrutinee, body));
+        let body = self.with_loop(None, label, |this| {
+            this.lower_while_let(pattern, scrutinee, body)
+        });
         directed_at(&self.facts, expression, body.statements)
     }
 
-    pub(in crate::lowering) fn lower_infinite_loop(&mut self, body: &Expression) -> LoopPlan {
-        self.with_loop(None, |this| {
+    pub(in crate::lowering) fn lower_infinite_loop(
+        &mut self,
+        body: &Expression,
+        label: Option<&Label>,
+    ) -> LoopPlan {
+        self.with_loop(None, label, |this| {
             this.lower_loop_with_header(LoopHeader::Infinite, body)
         })
     }
@@ -544,8 +553,9 @@ impl Planner<'_> {
         &mut self,
         condition: &Expression,
         body: &Expression,
+        label: Option<&Label>,
     ) -> LoopPlan {
-        self.with_loop(None, |this| {
+        self.with_loop(None, label, |this| {
             let (target, polarity) = strip_negations(condition);
             if let Some(exit) = this.try_plan_fused_predicate_value(target, polarity.flip()) {
                 let (setup, failure) = exit.into_parts();
@@ -731,7 +741,14 @@ impl PlannerQueries<'_, '_> {
             .scope
             .current_loop_id()
             .expect("source loop plan requires an active loop context");
-        let label = legalize_source_loop(&mut body, target);
+        let go_label = self
+            .scope
+            .current_loop()
+            .expect("source loop plan requires an active loop context")
+            .go_label
+            .clone();
+        legalize_source_loop(&mut body, target, &go_label);
+        let label = block_uses_label(&body, &go_label).then_some(go_label);
         LoopPlan {
             kind: LoopKind::Source { label },
             header,

@@ -56,4 +56,6 @@ pub(crate) struct LoopSlot {
 pub(crate) struct LoopContext {
     pub(crate) id: LoopId,
     pub(crate) result: Option<LoopSlot>,
+    pub(crate) source_label: Option<String>,
+    pub(crate) go_label: String,
 }

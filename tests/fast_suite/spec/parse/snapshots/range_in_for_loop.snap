@@ -1,8 +1,6 @@
 ---
 source: tests/fast_suite/spec/parse/mod.rs
-description: |
-  
-  fn test() { for i in 0..5 { print(i); } }
+description: "\nfn test() { for i in 0..5 { print(i); } }\n"
 ---
 [
     Function {
@@ -143,6 +141,7 @@ description: |
                                 byte_length: 13,
                             },
                         },
+                        label: None,
                         span: Span {
                             file_id: 0,
                             byte_offset: 13,

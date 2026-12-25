@@ -1,5 +1,6 @@
 use super::{MAX_TUPLE_ARITY, MultiValueReturn, Parser};
-use crate::ast::{Expression, IfLetAlternative, MatchArm, Span};
+use crate::ast::{Expression, IfLetAlternative, Label, MatchArm, Span};
+use crate::lex::TokenKind;
 use crate::lex::TokenKind::*;
 use crate::types::Type;
 
@@ -255,7 +256,36 @@ impl<'source> Parser<'source> {
         }
     }
 
-    pub(super) fn parse_for(&mut self) -> Expression {
+    fn with_loop_label<T>(&mut self, label: Option<&Label>, f: impl FnOnce(&mut Self) -> T) -> T {
+        let pushed = label.is_some();
+        if let Some(label) = label {
+            self.labels.push(label.name.to_string());
+        }
+        let result = f(self);
+        if pushed {
+            self.labels.pop();
+        }
+        result
+    }
+
+    pub(super) fn parse_labeled_loop(&mut self) -> Expression {
+        let token = self.current_token();
+        let label = Label {
+            name: token.text.into(),
+            span: self.span_from_token(token),
+        };
+        self.next();
+        self.ensure(Colon);
+
+        match self.current_token().kind {
+            For => self.parse_for(Some(label)),
+            While => self.parse_while(Some(label)),
+            Loop => self.parse_loop(Some(label)),
+            _ => unreachable!("labeled loop callers check the loop keyword"),
+        }
+    }
+
+    pub(super) fn parse_for(&mut self, label: Option<Label>) -> Expression {
         let start = self.current_token();
 
         self.ensure(For);
@@ -280,63 +310,67 @@ impl<'source> Parser<'source> {
         self.ensure(In_);
 
         let iterable = self.parse_control_flow_header();
-        let body = self.parse_block_expression();
+        let body = self.with_loop_label(label.as_ref(), |this| this.parse_block_expression());
 
         Expression::For {
             id: self.next_expression_id(),
             binding: Box::new(binding),
             iterable: iterable.into(),
             body: body.into(),
+            label,
             span: self.span_from_offset(start.byte_offset),
         }
     }
 
-    pub(super) fn parse_while(&mut self) -> Expression {
+    pub(super) fn parse_while(&mut self, label: Option<Label>) -> Expression {
         let start = self.current_token();
 
         self.ensure(While);
 
         if self.is(Let) {
-            return self.parse_while_let(start);
+            return self.parse_while_let(label, start);
         }
 
         let condition = self.parse_control_flow_header();
-        let body = self.parse_block_expression();
+        let body = self.with_loop_label(label.as_ref(), |this| this.parse_block_expression());
 
         Expression::While {
             id: self.next_expression_id(),
             condition: condition.into(),
             body: body.into(),
+            label,
             span: self.span_from_offset(start.byte_offset),
         }
     }
 
-    fn parse_while_let(&mut self, start: crate::lex::Token) -> Expression {
+    fn parse_while_let(&mut self, label: Option<Label>, start: crate::lex::Token) -> Expression {
         self.ensure(Let);
 
         let pattern = self.parse_pattern_allowing_or();
         self.ensure(Equal);
         let scrutinee = self.parse_control_flow_header();
-        let body = self.parse_block_expression();
+        let body = self.with_loop_label(label.as_ref(), |this| this.parse_block_expression());
 
         Expression::WhileLet {
             id: self.next_expression_id(),
             pattern,
             scrutinee: scrutinee.into(),
             body: body.into(),
+            label,
             span: self.span_from_offset(start.byte_offset),
         }
     }
 
-    pub(super) fn parse_loop(&mut self) -> Expression {
+    pub(super) fn parse_loop(&mut self, label: Option<Label>) -> Expression {
         let start = self.current_token();
 
         self.ensure(Loop);
-        let body = self.parse_block_expression();
+        let body = self.with_loop_label(label.as_ref(), |this| this.parse_block_expression());
 
         Expression::Loop {
             id: self.next_expression_id(),
             body: body.into(),
+            label,
             ty: Type::uninferred(),
             span: self.span_from_offset(start.byte_offset),
         }
@@ -347,14 +381,37 @@ impl<'source> Parser<'source> {
 
         self.next();
 
+        let label = match self.current_token() {
+            token
+                if token.kind == Identifier
+                    && !self.newline_before_current()
+                    && self.labels.iter().any(|label| label == token.text) =>
+            {
+                let token = self.current_token();
+                self.next();
+                Some(Label {
+                    name: token.text.into(),
+                    span: self.span_from_token(token),
+                })
+            }
+            _ => None,
+        };
+
         let value = match self.current_token().kind {
             Semicolon | RightCurlyBrace | Comma | EOF => None,
+            _ if label.is_some()
+                && (self.newline_before_current()
+                    || !can_start_break_value(self.current_token().kind)) =>
+            {
+                None
+            }
             _ => Some(Box::new(self.parse_expression())),
         };
 
         Expression::Break {
             id: self.next_expression_id(),
             value,
+            label,
             span: self.span_from_offset(start.byte_offset),
         }
     }
@@ -364,9 +421,55 @@ impl<'source> Parser<'source> {
 
         self.next();
 
+        let label = if self.is(Identifier) && !self.newline_before_current() {
+            let token = self.current_token();
+            self.next();
+            Some(Label {
+                name: token.text.into(),
+                span: self.span_from_token(token),
+            })
+        } else {
+            None
+        };
+
         Expression::Continue {
             id: self.next_expression_id(),
+            label,
             span: self.span_from_offset(start.byte_offset),
         }
     }
+}
+
+fn can_start_break_value(kind: TokenKind) -> bool {
+    matches!(
+        kind,
+        Integer
+            | Imaginary
+            | Boolean
+            | Char
+            | String
+            | RawString
+            | Float
+            | FormatStringStart
+            | LeftParen
+            | LeftCurlyBrace
+            | LeftSquareBracket
+            | Identifier
+            | Function
+            | Match
+            | If
+            | Struct
+            | Pipe
+            | PipeDouble
+            | Try
+            | Recover
+            | Select
+            | Loop
+            | DotDot
+            | DotDotEqual
+            | Minus
+            | Bang
+            | Caret
+            | Ampersand
+    )
 }

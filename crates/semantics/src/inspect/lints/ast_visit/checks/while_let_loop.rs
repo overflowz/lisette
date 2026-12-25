@@ -29,7 +29,11 @@ pub(crate) fn check(expression: &Expression, state: &FileVisitState) {
     if !matches!(second.pattern, Pattern::WildCard { .. })
         || !matches!(
             unwrap_block(&second.expression),
-            Expression::Break { value: None, .. }
+            Expression::Break {
+                value: None,
+                label: None,
+                ..
+            }
         )
     {
         return;

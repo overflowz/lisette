@@ -5614,3 +5614,100 @@ fn main() {
 "#;
     assert_emit_snapshot!(input);
 }
+
+#[test]
+fn labeled_loops_break_continue_and_value() {
+    let input = r#"
+fn contains(grid: Slice<Slice<int>>, target: int) -> bool {
+  let mut found = false
+  search: for row in grid {
+    for cell in row {
+      if cell == target {
+        found = true
+        break search
+      }
+    }
+  }
+  found
+}
+
+fn sum_until_skip(rows: Slice<Slice<int>>) -> int {
+  let mut total = 0
+  outer: for row in rows {
+    for value in row {
+      if value < 0 {
+        continue outer
+      }
+      if value > 100 {
+        break outer
+      }
+      total += value
+    }
+  }
+  total
+}
+
+fn first_pair(n: int) -> (int, int) {
+  let mut i = 0
+  find: loop {
+    let mut j = 0
+    scan: while j < n {
+      j += 1
+      if i + j == 3 {
+        continue scan
+      }
+      if i + j >= 5 {
+        break find (i, j)
+      }
+    }
+    i += 1
+  }
+}
+
+fn scan_options(values: Slice<Option<int>>) -> int {
+  let mut i = 0
+  let mut sum = 0
+  scan: while let Some(value) = values[i] {
+    i += 1
+    if value < 0 {
+      continue scan
+    }
+    if value == 0 {
+      break scan
+    }
+    sum += value
+  }
+  sum
+}
+
+fn main() {
+  let grid = [[1, 2], [3, 4]]
+  let _ = contains(grid, 3)
+  let _ = sum_until_skip(grid)
+  let _ = first_pair(10)
+  let values: Slice<Option<int>> = [Some(1), Some(2), None]
+  let _ = scan_options(values)
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn sequential_labels_get_unique_go_names() {
+    let input = r#"
+fn test() -> int {
+  let mut total = 0
+  finish: for i in 0..2 {
+    total += i
+    break finish
+  }
+  finish: for i in 0..2 {
+    if i == 1 {
+      break finish
+    }
+  }
+  total
+}
+"#;
+    assert_emit_snapshot!(input);
+}

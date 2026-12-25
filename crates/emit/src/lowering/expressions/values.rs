@@ -697,7 +697,9 @@ impl Planner<'_> {
                 let stability = self.queries().path_read_stability(&value);
                 ValuePlan::new(setup, value, stability)
             }
-            Expression::Loop { body, ty, .. } => self.plan_loop_as_operand_temp(body, ty),
+            Expression::Loop {
+                body, ty, label, ..
+            } => self.plan_loop_as_operand_temp(body, ty, label.as_ref()),
             Expression::If { .. }
             | Expression::IfLet { .. }
             | Expression::Match { .. }

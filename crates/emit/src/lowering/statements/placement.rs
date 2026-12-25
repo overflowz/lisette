@@ -31,7 +31,7 @@ use crate::target::ir::values::Stability;
 use crate::target::ir::values::{CaptureBoundary, GoExpression};
 use crate::target::types::go_type::GoType;
 use syntax::ast::SelectArm;
-use syntax::ast::{Expression, IfLetAlternative};
+use syntax::ast::{Expression, IfLetAlternative, Label};
 use syntax::program::CallOperation;
 use syntax::program::SlotOrigin;
 use syntax::types::Type;
@@ -542,12 +542,12 @@ impl<'p> Planner<'p> {
             return self.lower_option_result_assignment(target, target_ty, expression);
         }
 
-        if let Expression::Loop { body, .. } = expression {
+        if let Expression::Loop { body, label, .. } = expression {
             let slot = LoopSlot {
                 target: target.clone(),
                 ty: target_ty.clone(),
             };
-            let plan = self.with_loop(Some(slot), |this| {
+            let plan = self.with_loop(Some(slot), label.as_ref(), |this| {
                 this.lower_loop_with_header(LoopHeader::Infinite, body)
             });
             return vec![LoweredStatement::Loop(plan).into()];
@@ -896,8 +896,8 @@ impl<'p> Planner<'p> {
             statements.extend(self.lower_braced_block_to_var(expression, &target, slot));
             return with_join_layout(ValuePlan::captured(statements, result_var), layout);
         }
-        if let Expression::Loop { body, .. } = expression {
-            return self.plan_loop_as_operand_temp(body, ty);
+        if let Expression::Loop { body, label, .. } = expression {
+            return self.plan_loop_as_operand_temp(body, ty, label.as_ref());
         }
         let (result_var, declaration, layout) = self.declare_join_temp(expression, ty, context);
         let mut statements = vec![declaration];
@@ -959,18 +959,16 @@ impl<'p> Planner<'p> {
     pub(in crate::lowering) fn build_break_value_plan(
         &mut self,
         break_value: &Expression,
+        label: Option<&Label>,
     ) -> LoweredBlock {
-        let loop_slot = self
-            .scope
-            .current_loop()
-            .and_then(|loop_context| loop_context.result.clone());
+        let loop_slot = self.target_loop_result(label);
         if let Some(slot) = loop_slot {
             let mut statements = self.lower_assign(break_value, &slot.target, &slot.ty);
-            statements.push(LoweredStatement::Break(self.queries().current_loop_transfer()).into());
+            statements.push(LoweredStatement::Break(self.loop_transfer(label)).into());
             return LoweredBlock { statements };
         }
         let mut statements = self.lower_discard_value(break_value);
-        statements.push(LoweredStatement::Break(self.queries().current_loop_transfer()).into());
+        statements.push(LoweredStatement::Break(self.loop_transfer(label)).into());
         LoweredBlock { statements }
     }
 }

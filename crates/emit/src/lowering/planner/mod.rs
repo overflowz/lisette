@@ -10,7 +10,7 @@ use crate::lookup::facts::emit_facts::EmitFacts;
 use crate::lookup::facts::package_names::PackageNames;
 use crate::lookup::state::adapter_registry::AdapterRegistry;
 use crate::lookup::state::conversion_record::ConversionRecord;
-use crate::lookup::state::enclosing::{LoopSlot, ReturnContext};
+use crate::lookup::state::enclosing::{LoopContext, LoopSlot, ReturnContext};
 use crate::lookup::state::file_namespace::FileNamespace;
 use crate::lookup::state::scope::ScopeState;
 use crate::lowering::planner::queries::PlannerQueries;
@@ -23,7 +23,7 @@ use crate::target::names::go_name::GeneratedPackage;
 use crate::target::names::packages::{PackageRequirements, PackageUse};
 use crate::target::names::source_name::SourceName;
 use crate::target::types::go_type::GoType;
-use syntax::ast::{BindingId, Expression, Span};
+use syntax::ast::{BindingId, Expression, Label, Span};
 
 pub struct Planner<'a> {
     pub(in crate::lowering) facts: EmitFacts<'a>,
@@ -164,12 +164,39 @@ impl<'a> Planner<'a> {
     pub(in crate::lowering) fn with_loop<R>(
         &mut self,
         result: Option<LoopSlot>,
+        label: Option<&Label>,
         f: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        self.scope.push_loop(result);
+        self.scope
+            .push_loop(result, label.map(|label| label.name.as_str()));
         let result = f(self);
         self.scope.pop_loop();
         result
+    }
+
+    pub(in crate::lowering) fn loop_context(&self, label: Option<&Label>) -> Option<&LoopContext> {
+        match label {
+            Some(label) => self.scope.loop_for_label(label.name.as_str()),
+            None => self.scope.current_loop(),
+        }
+    }
+
+    pub(in crate::lowering) fn target_loop_result(
+        &self,
+        label: Option<&Label>,
+    ) -> Option<LoopSlot> {
+        self.loop_context(label)
+            .and_then(|context| context.result.clone())
+    }
+
+    pub(in crate::lowering) fn loop_transfer(&self, label: Option<&Label>) -> LoopTransfer {
+        let Some(label) = label else {
+            return self.queries().current_loop_transfer();
+        };
+        match self.scope.loop_for_label(label.name.as_str()) {
+            Some(context) => LoopTransfer::Labeled(context.go_label.clone()),
+            None => self.queries().current_loop_transfer(),
+        }
     }
 
     pub(in crate::lowering) fn claim_binding(

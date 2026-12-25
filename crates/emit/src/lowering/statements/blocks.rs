@@ -20,7 +20,7 @@ use crate::target::ir::prelude::Fallible;
 use crate::target::ir::values::GoExpression;
 use std::borrow::Cow;
 use std::iter;
-use syntax::ast::{Expression, Pattern};
+use syntax::ast::{Expression, Label, Pattern};
 use syntax::types::Type;
 
 impl Planner<'_> {
@@ -229,14 +229,18 @@ impl Planner<'_> {
                 binding,
                 iterable,
                 body,
+                label,
                 ..
-            } => self.lower_for_statement(expression, binding, iterable, body),
+            } => self.lower_for_statement(expression, binding, iterable, body, label.as_ref()),
             Expression::WhileLet {
                 pattern,
                 scrutinee,
                 body,
+                label,
                 ..
-            } => self.lower_while_let_statement(expression, pattern, scrutinee, body),
+            } => {
+                self.lower_while_let_statement(expression, pattern, scrutinee, body, label.as_ref())
+            }
             Expression::Const {
                 binding,
                 identifier,
@@ -286,19 +290,31 @@ impl Planner<'_> {
                 alternative.as_deref(),
                 &PlacePlan::Statement,
             ),
-            Expression::Loop { body, .. } => {
-                vec![LoweredStatement::Loop(self.lower_infinite_loop(body)).into()]
+            Expression::Loop { body, label, .. } => {
+                vec![LoweredStatement::Loop(self.lower_infinite_loop(body, label.as_ref())).into()]
             }
             Expression::While {
-                condition, body, ..
-            } => vec![LoweredStatement::Loop(self.lower_while(condition, body)).into()],
-            Expression::Continue { .. } => {
-                vec![LoweredStatement::Continue(self.queries().current_loop_transfer()).into()]
+                condition,
+                body,
+                label,
+                ..
+            } => vec![
+                LoweredStatement::Loop(self.lower_while(condition, body, label.as_ref())).into(),
+            ],
+            Expression::Continue { label, .. } => {
+                vec![LoweredStatement::Continue(self.loop_transfer(label.as_ref())).into()]
             }
-            Expression::Break { value: None, .. } => self.lower_bare_break(expression),
             Expression::Break {
-                value: Some(value), ..
-            } => self.build_break_value_plan(value).statements,
+                value: None, label, ..
+            } => self.lower_bare_break(expression, label.as_ref()),
+            Expression::Break {
+                value: Some(value),
+                label,
+                ..
+            } => {
+                self.build_break_value_plan(value, label.as_ref())
+                    .statements
+            }
             Expression::Return {
                 expression: value, ..
             } => self.lower_return(value),
@@ -349,12 +365,14 @@ impl Planner<'_> {
         Some(statements)
     }
 
-    fn lower_bare_break(&mut self, expression: &Expression) -> Vec<Statement> {
-        let transfer = LoweredStatement::Break(self.queries().current_loop_transfer());
+    fn lower_bare_break(
+        &mut self,
+        expression: &Expression,
+        label: Option<&Label>,
+    ) -> Vec<Statement> {
+        let transfer = LoweredStatement::Break(self.loop_transfer(label));
         let wide_result = self
-            .scope
-            .current_loop()
-            .and_then(|loop_context| loop_context.result.clone())
+            .target_loop_result(label)
             .filter(|slot| !slot.ty.is_unit());
 
         match wide_result {

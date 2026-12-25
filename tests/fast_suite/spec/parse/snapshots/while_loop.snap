@@ -1,14 +1,6 @@
 ---
 source: tests/fast_suite/spec/parse/mod.rs
-description: |
-  
-  fn test() {
-    let mut count = 0;
-    while count < 10 {
-      print(count);
-      count = count + 1;
-    }
-  }
+description: "\nfn test() {\n  let mut count = 0;\n  while count < 10 {\n    print(count);\n    count = count + 1;\n  }\n}\n"
 ---
 [
     Function {
@@ -247,6 +239,7 @@ description: |
                                 byte_length: 46,
                             },
                         },
+                        label: None,
                         span: Span {
                             file_id: 0,
                             byte_offset: 36,

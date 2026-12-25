@@ -2560,3 +2560,36 @@ fn comment_in_empty_lambda_parameters() {
 fn comment_in_empty_parameters_after_generic_bound_with_parentheses() {
     assert_format_snapshot!("fn test<F: fn() -> int>(\n  // c\n) {}");
 }
+
+#[test]
+fn labeled_loops_and_jumps() {
+    assert_format_snapshot!(
+        r#"fn test(grid: Slice<Slice<int>>) -> int {
+  let mut total = 0
+  search: for row in grid {
+    for cell in row {
+      if cell < 0 {
+        continue search;
+      }
+      if cell == 0 {
+        break search;
+      }
+      total += cell;
+    }
+  }
+  let pair = find: loop {
+    let mut i = 0
+    scan: while i < 10 {
+      i += 1
+      if i == 3 {
+        continue scan;
+      }
+      if total > 0 {
+        break find (i, total);
+      }
+    }
+  }
+  pair.0
+}"#
+    );
+}

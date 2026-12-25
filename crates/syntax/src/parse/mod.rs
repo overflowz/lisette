@@ -74,6 +74,7 @@ pub struct Parser<'source> {
     source: &'source str,
     depth: u32,
     expressions: u32,
+    labels: Vec<string::String>,
 }
 
 struct RecursionScope<'parser, 'source> {
@@ -153,6 +154,7 @@ impl<'source> Parser<'source> {
             source,
             depth: 0,
             expressions: 0,
+            labels: Vec::new(),
         }
     }
 
@@ -404,9 +406,15 @@ impl<'source> Parser<'source> {
 
             Let => self.parse_let(),
             Return => self.parse_return(MultiValueReturn::Recover),
-            For => self.parse_for(),
-            While => self.parse_while(),
-            Loop => self.parse_loop(),
+            Identifier
+                if self.stream.peek_ahead(1).kind == Colon
+                    && matches!(self.stream.peek_ahead(2).kind, For | While | Loop) =>
+            {
+                self.parse_labeled_loop()
+            }
+            For => self.parse_for(None),
+            While => self.parse_while(None),
+            Loop => self.parse_loop(None),
             Break => self.parse_break(),
             Continue => self.parse_continue(),
             Defer => self.parse_defer(),

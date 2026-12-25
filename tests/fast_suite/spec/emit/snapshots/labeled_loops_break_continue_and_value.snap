@@ -1,0 +1,93 @@
+---
+source: tests/fast_suite/spec/emit/control_flow.rs
+description: "\nfn contains(grid: Slice<Slice<int>>, target: int) -> bool {\n  let mut found = false\n  search: for row in grid {\n    for cell in row {\n      if cell == target {\n        found = true\n        break search\n      }\n    }\n  }\n  found\n}\n\nfn sum_until_skip(rows: Slice<Slice<int>>) -> int {\n  let mut total = 0\n  outer: for row in rows {\n    for value in row {\n      if value < 0 {\n        continue outer\n      }\n      if value > 100 {\n        break outer\n      }\n      total += value\n    }\n  }\n  total\n}\n\nfn first_pair(n: int) -> (int, int) {\n  let mut i = 0\n  find: loop {\n    let mut j = 0\n    scan: while j < n {\n      j += 1\n      if i + j == 3 {\n        continue scan\n      }\n      if i + j >= 5 {\n        break find (i, j)\n      }\n    }\n    i += 1\n  }\n}\n\nfn scan_options(values: Slice<Option<int>>) -> int {\n  let mut i = 0\n  let mut sum = 0\n  scan: while let Some(value) = values[i] {\n    i += 1\n    if value < 0 {\n      continue scan\n    }\n    if value == 0 {\n      break scan\n    }\n    sum += value\n  }\n  sum\n}\n\nfn main() {\n  let grid = [[1, 2], [3, 4]]\n  let _ = contains(grid, 3)\n  let _ = sum_until_skip(grid)\n  let _ = first_pair(10)\n  let values: Slice<Option<int>> = [Some(1), Some(2), None]\n  let _ = scan_options(values)\n}\n"
+---
+package main
+
+import lisette "github.com/ivov/lisette/prelude"
+
+func contains(grid [][]int, target int) bool {
+	found := false
+search:
+	for _, row := range grid {
+		for _, cell := range row {
+			if cell == target {
+				found = true
+				break search
+			}
+		}
+	}
+	return found
+}
+
+func sumUntilSkip(rows [][]int) int {
+	total := 0
+outer:
+	for _, row := range rows {
+		for _, value := range row {
+			if value < 0 {
+				continue outer
+			}
+			if value > 100 {
+				break outer
+			}
+			total += value
+		}
+	}
+	return total
+}
+
+func firstPair(n int) (int, int) {
+	i := 0
+	var tmp lisette.Tuple2[int, int]
+find:
+	for {
+		j := 0
+	scan:
+		for j < n {
+			j++
+			if i+j == 3 {
+				continue scan
+			}
+			if i+j >= 5 {
+				tmp = lisette.Tuple2[int, int]{First: i, Second: j}
+				break find
+			}
+		}
+		i++
+	}
+	tup := tmp
+	return tup.First, tup.Second
+}
+
+func scanOptions(values []lisette.Option[int]) int {
+	i := 0
+	sum := 0
+scan:
+	for {
+		subject := values[i]
+		if subject.Tag == lisette.OptionSome {
+			value := subject.SomeVal
+			i++
+			if value < 0 {
+				continue scan
+			}
+			if value == 0 {
+				break scan
+			}
+			sum += value
+		} else {
+			break
+		}
+	}
+	return sum
+}
+
+func main() {
+	grid := [][]int{{1, 2}, {3, 4}}
+	contains(grid, 3)
+	sumUntilSkip(grid)
+	firstPair(10)
+	values := []lisette.Option[int]{lisette.MakeOptionSome(1), lisette.MakeOptionSome(2), lisette.MakeOptionNone[int]()}
+	scanOptions(values)
+}

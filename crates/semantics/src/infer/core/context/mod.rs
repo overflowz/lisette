@@ -6,7 +6,7 @@ use std::cell::Cell;
 use std::ops::{Deref, DerefMut};
 
 use rustc_hash::{FxHashMap, FxHashSet};
-use syntax::ast::{BindingId, ExpressionId, Span};
+use syntax::ast::{BindingId, ExpressionId, Label, Span};
 use syntax::types::Type;
 
 use crate::declare::Declarer;
@@ -49,8 +49,36 @@ pub(crate) enum UseContext {
 
 #[derive(Debug, Clone)]
 pub(crate) enum LoopContext {
-    Statement,
-    Value { ty: Type, result: ExpressionId },
+    Statement {
+        label: Option<Label>,
+    },
+    Value {
+        ty: Type,
+        result: ExpressionId,
+        label: Option<Label>,
+    },
+}
+
+impl LoopContext {
+    pub(crate) fn label(&self) -> Option<&Label> {
+        match self {
+            Self::Statement { label } | Self::Value { label, .. } => label.as_ref(),
+        }
+    }
+
+    pub(crate) fn break_type(&self) -> Option<&Type> {
+        match self {
+            Self::Value { ty, .. } => Some(ty),
+            Self::Statement { .. } => None,
+        }
+    }
+
+    pub(crate) fn result(&self) -> Option<ExpressionId> {
+        match self {
+            Self::Value { result, .. } => Some(*result),
+            Self::Statement { .. } => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -210,18 +238,25 @@ impl<'a> InferCtx<'a> {
         self.traversal.loops.current().len()
     }
 
-    pub(crate) fn loop_break_type(&self) -> Option<&Type> {
-        match self.traversal.loops.current().last() {
-            Some(LoopContext::Value { ty, .. }) => Some(ty),
-            Some(LoopContext::Statement) | None => None,
-        }
+    pub(crate) fn loop_context_at(&self, index: usize) -> Option<&LoopContext> {
+        self.traversal.loops.current().get(index)
     }
 
-    pub(crate) fn loop_result(&self) -> Option<ExpressionId> {
-        match self.traversal.loops.current().last() {
-            Some(LoopContext::Value { result, .. }) => Some(*result),
-            _ => None,
-        }
+    pub(crate) fn active_label(&self, name: &str) -> Option<&Label> {
+        self.traversal
+            .loops
+            .current()
+            .iter()
+            .rev()
+            .find_map(|context| context.label().filter(|label| label.name == name))
+    }
+
+    pub(crate) fn labeled_loop_index(&self, name: &str) -> Option<usize> {
+        self.traversal
+            .loops
+            .current()
+            .iter()
+            .rposition(|context| context.label().is_some_and(|label| label.name == name))
     }
 
     pub(crate) fn is_inside_defer_block(&self) -> bool {

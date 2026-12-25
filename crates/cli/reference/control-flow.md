@@ -207,7 +207,36 @@ for i in 0..100 {
 }
 ```
 
-There are no labeled breaks. `break` and `continue` always apply to the innermost loop.
+### Labeled loops
+
+Prefix a loop with `label:` to target it from nested loops. Use `break label` or `continue label`; unlabeled jumps still apply to the innermost loop.
+
+```lisette
+search: for row in rows {
+  for cell in row {
+    if cell < 0 {
+      continue search
+    }
+    if cell == target {
+      break search
+    }
+  }
+}
+```
+
+Labels work on `for`, `while`, `while let`, and `loop`. A labeled `break` can carry a value when it targets a `loop` expression:
+
+```lisette
+let pair = find: loop {
+  for i in 0..10 {
+    if found(i) {
+      break find (i, value(i))
+    }
+  }
+}
+```
+
+A label is visible only inside its loop body. Nested loops cannot reuse an active label; sequential loops may reuse the same name.
 
 ## `return`
 

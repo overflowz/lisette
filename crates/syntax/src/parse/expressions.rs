@@ -56,6 +56,12 @@ impl<'source> Parser<'source> {
             LeftParen => self.parse_parenthesized_expression(),
             LeftCurlyBrace => self.parse_block_expression(),
             LeftSquareBracket => self.parse_slice_literal(),
+            Identifier
+                if self.stream.peek_ahead(1).kind == Colon
+                    && self.stream.peek_ahead(2).kind == Loop =>
+            {
+                self.parse_labeled_loop()
+            }
             Identifier => self.parse_identifier(),
             Function if self.stream.peek_ahead(1).kind == LeftParen => {
                 self.parse_fn_as_lambda_recovery()
@@ -72,7 +78,7 @@ impl<'source> Parser<'source> {
             Try => self.parse_try_block(),
             Recover => self.parse_recover_block(),
             Select => self.parse_select(),
-            Loop => self.parse_loop(),
+            Loop => self.parse_loop(None),
             Return => self.parse_return(MultiValueReturn::Reject),
             Break => self.parse_break(),
             Continue => self.parse_continue(),

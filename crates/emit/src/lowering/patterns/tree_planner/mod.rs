@@ -342,7 +342,7 @@ impl<'a, 'e> TreePlanner<'a, 'e> {
         let label = self
             .planner
             .scope
-            .fresh_binding_go_name("match", self.planner.names);
+            .fresh_generated_loop_label("match", self.planner.names);
         let ctx = WalkContext::retry_loop(place, Some(label.as_str()));
         let mut body: Vec<Statement> = Vec::new();
         self.walk(&mut body, tree, &ctx);

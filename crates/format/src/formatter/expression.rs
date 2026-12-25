@@ -5,8 +5,8 @@ use crate::comments::prepend_comments;
 use crate::document::{Document, concat, flex_break, join, strict_break};
 use syntax::ast::{
     Annotation, BinaryOperator, Binding, CallTypeArguments, Expression, FormatStringPart,
-    IfLetAlternative, LetMode, Literal, MatchArm, Pattern, SelectArm, Span, StructFieldAssignment,
-    StructSpread, UnaryOperator,
+    IfLetAlternative, Label, LetMode, Literal, MatchArm, Pattern, SelectArm, Span,
+    StructFieldAssignment, StructSpread, UnaryOperator,
 };
 
 impl<'a> Formatter<'a> {
@@ -138,15 +138,28 @@ impl<'a> Formatter<'a> {
 
     fn control_flow(&mut self, expression: &'a Expression) -> Document<'a> {
         match expression {
-            Expression::Break { value, .. } => {
-                if let Some(value) = value {
-                    Document::str("break ").append(self.expression(value))
-                } else {
-                    Document::str("break")
+            Expression::Break { value, label, .. } => {
+                let mut document = Document::str("break");
+                if let Some(label) = label {
+                    document = document
+                        .append(" ")
+                        .append(Document::string(label.name.to_string()));
                 }
+                if let Some(value) = value {
+                    document = document.append(" ").append(self.expression(value));
+                }
+                document
             }
 
-            Expression::Continue { .. } => Document::str("continue"),
+            Expression::Continue { label, .. } => {
+                let mut document = Document::str("continue");
+                if let Some(label) = label {
+                    document = document
+                        .append(" ")
+                        .append(Document::string(label.name.to_string()));
+                }
+                document
+            }
 
             Expression::Block { items, span, .. } => self.block(items, span),
 
@@ -181,25 +194,30 @@ impl<'a> Formatter<'a> {
                 ..
             } => self.match_(subject, arms, span),
 
-            Expression::Loop { body, .. } => self.loop_(body),
+            Expression::Loop { body, label, .. } => self.loop_(body, label.as_ref()),
 
             Expression::While {
-                condition, body, ..
-            } => self.while_(condition, body),
+                condition,
+                body,
+                label,
+                ..
+            } => self.while_(condition, body, label.as_ref()),
 
             Expression::WhileLet {
                 pattern,
                 scrutinee,
                 body,
+                label,
                 ..
-            } => self.while_let(pattern, scrutinee, body),
+            } => self.while_let(pattern, scrutinee, body, label.as_ref()),
 
             Expression::For {
                 binding,
                 iterable,
                 body,
+                label,
                 ..
-            } => self.for_(binding, iterable, body),
+            } => self.for_(binding, iterable, body, label.as_ref()),
 
             Expression::Select { arms, span, .. } => self.select(arms, span),
 
@@ -505,12 +523,27 @@ impl<'a> Formatter<'a> {
         self.sibling_body(header, entries, span.end())
     }
 
-    fn loop_(&mut self, body: &'a Expression) -> Document<'a> {
-        Document::str("loop ").append(self.as_block(body))
+    fn loop_label(label: Option<&Label>) -> Document<'a> {
+        match label {
+            Some(label) => Document::string(format!("{}: ", label.name)),
+            None => Document::str(""),
+        }
     }
 
-    fn while_(&mut self, condition: &'a Expression, body: &'a Expression) -> Document<'a> {
-        Document::str("while ")
+    fn loop_(&mut self, body: &'a Expression, label: Option<&Label>) -> Document<'a> {
+        Self::loop_label(label)
+            .append(Document::str("loop "))
+            .append(self.as_block(body))
+    }
+
+    fn while_(
+        &mut self,
+        condition: &'a Expression,
+        body: &'a Expression,
+        label: Option<&Label>,
+    ) -> Document<'a> {
+        Self::loop_label(label)
+            .append(Document::str("while "))
             .append(self.header_expression(condition))
             .append(" ")
             .append(self.as_block(body))
@@ -521,8 +554,10 @@ impl<'a> Formatter<'a> {
         pattern: &'a Pattern,
         scrutinee: &'a Expression,
         body: &'a Expression,
+        label: Option<&Label>,
     ) -> Document<'a> {
-        Document::str("while let ")
+        Self::loop_label(label)
+            .append(Document::str("while let "))
             .append(self.pattern(pattern))
             .append(" = ")
             .append(self.header_expression(scrutinee))
@@ -535,8 +570,10 @@ impl<'a> Formatter<'a> {
         binding: &'a Binding,
         iterable: &'a Expression,
         body: &'a Expression,
+        label: Option<&Label>,
     ) -> Document<'a> {
-        Document::str("for ")
+        Self::loop_label(label)
+            .append(Document::str("for "))
             .append(self.binding(binding))
             .append(" in ")
             .append(self.header_expression(iterable))
