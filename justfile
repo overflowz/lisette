@@ -118,13 +118,95 @@ check-fuzz-targets:
     cargo check --manifest-path fuzz/Cargo.toml
 
 fuzz-parse duration="300":
-    cargo +nightly fuzz run --sanitizer address parse fuzz/corpus/parse fuzz/seed_corpus -- -max_total_time={{duration}} -rss_limit_mb=2048 -timeout=10 -dict=fuzz/lisette.dict
+    just _libfuzzer parse {{duration}}
 
 fuzz-infer duration="300":
-    cargo +nightly fuzz run --sanitizer address infer fuzz/corpus/infer fuzz/seed_corpus -- -max_total_time={{duration}} -rss_limit_mb=2048 -timeout=10 -dict=fuzz/lisette.dict
+    just _libfuzzer infer {{duration}}
 
 fuzz-scan-imports duration="300":
-    cargo +nightly fuzz run --sanitizer address scan_imports fuzz/corpus/scan_imports fuzz/seed_corpus -- -max_total_time={{duration}} -rss_limit_mb=2048 -timeout=10 -dict=fuzz/lisette.dict
+    just _libfuzzer scan_imports {{duration}}
+
+# Runs a libFuzzer target on the host triple (cargo-fuzz hardcodes musl as default on Linux), with a C++ compiler and C++ linker driver found automatically. Respects pre-set CXX, CC, and CARGO_TARGET_<TRIPLE>_LINKER.
+_libfuzzer target duration:
+    #!/usr/bin/env sh
+    set -eu
+
+    target_triple=$(rustc +nightly -vV | sed -n 's/^host: //p')
+    mkdir -p "fuzz/corpus/{{target}}" "fuzz/artifacts/{{target}}"
+
+    if [ -z "${CXX:-}" ]; then
+        for cand in clang++ c++ g++; do
+            if command -v "$cand" >/dev/null 2>&1; then
+                CXX=$(command -v "$cand")
+                break
+            fi
+        done
+    fi
+    if [ -z "${CXX:-}" ] && command -v brew >/dev/null 2>&1; then
+        for prefix in "$(brew --prefix llvm 2>/dev/null || true)" "$(brew --prefix gcc 2>/dev/null || true)"; do
+            if [ -n "$prefix" ] && [ -x "$prefix/bin/clang++" ]; then
+                CXX="$prefix/bin/clang++"
+                break
+            fi
+            if [ -n "$prefix" ]; then
+                for cand in "$prefix"/bin/g++-*; do
+                    if [ -x "$cand" ]; then
+                        CXX="$cand"
+                        break
+                    fi
+                done
+            fi
+            if [ -n "${CXX:-}" ]; then
+                break
+            fi
+        done
+    fi
+    if [ -z "${CXX:-}" ]; then
+        echo "error: no C++ compiler found for libFuzzer; install one (e.g. 'brew install gcc' or 'brew install llvm', or 'dnf install gcc-c++') or set CXX" >&2
+        exit 1
+    fi
+    export CXX
+
+    if [ -z "${CC:-}" ]; then
+        case "$(basename "$CXX")" in
+            *g++*)
+                cc_cand=$(printf '%s' "$CXX" | sed 's/g++/gcc/')
+                if [ -x "$cc_cand" ]; then
+                    CC="$cc_cand"
+                    export CC
+                fi
+                ;;
+            *clang++)
+                cc_cand=$(printf '%s' "$CXX" | sed 's/clang++/clang/')
+                if [ -x "$cc_cand" ]; then
+                    CC="$cc_cand"
+                    export CC
+                fi
+                ;;
+        esac
+    fi
+
+    # rustc's default linker on Linux is a C driver (cc), which does not add libstdc++; using the C++ compiler as linker driver does.
+    triple_key=$(printf '%s' "$target_triple" | tr '[:lower:]-' '[:upper:]_')
+    linker_var="CARGO_TARGET_${triple_key}_LINKER"
+    if ! printenv "$linker_var" >/dev/null 2>&1; then
+        export "$linker_var=$CXX"
+    fi
+
+    # Also expose libstdc++.so search paths (e.g. Homebrew's keg-only gcc) for any C-driver link steps.
+    gcc_root=$(dirname "$(dirname "$CXX")")
+    extra_lib=""
+    for libdir in "$gcc_root/lib/gcc/"* "$gcc_root/lib"; do
+        if [ -d "$libdir" ] && ls "$libdir"/libstdc++.so* >/dev/null 2>&1; then
+            if [ -z "$extra_lib" ]; then extra_lib="$libdir"; else extra_lib="$extra_lib:$libdir"; fi
+        fi
+    done
+    if [ -n "$extra_lib" ]; then
+        LIBRARY_PATH="${extra_lib}:${LIBRARY_PATH:-}"
+        export LIBRARY_PATH
+    fi
+
+    exec cargo +nightly fuzz run --target "$target_triple" --sanitizer address "{{target}}" "fuzz/corpus/{{target}}" fuzz/seed_corpus -- -max_total_time={{duration}} -rss_limit_mb=2048 -timeout=10 -dict=fuzz/lisette.dict
 
 _supported-targets := "linux/amd64,linux/arm64,darwin/amd64,darwin/arm64,windows/amd64,windows/arm64"
 _pinned-go-toolchain := "go" + `cat go-toolchain`
