@@ -173,13 +173,14 @@ fn choose(
     position: &mut usize,
     chosen: &mut Vec<(usize, usize)>,
 ) {
-    let children: &[Annotation] = match annotation {
-        Annotation::Constructor { params, .. } => params,
-        Annotation::Tuple { elements, .. } => elements,
+    let children: Vec<&Annotation> = match annotation {
+        Annotation::Constructor { params, .. } => params.iter().collect(),
+        Annotation::Tuple { elements, .. } => elements.iter().collect(),
+        Annotation::Struct { fields, .. } => fields.iter().map(|field| &field.annotation).collect(),
         Annotation::Function { .. }
         | Annotation::Unknown
         | Annotation::Opaque { .. }
-        | Annotation::Constant { .. } => &[],
+        | Annotation::Constant { .. } => Vec::new(),
     };
     if let Some(range) = written_range(annotation, source, generic_names) {
         *position += 1;
@@ -206,6 +207,7 @@ fn written_range(
             name.split('.').next()?
         }
         Annotation::Tuple { .. } => "(",
+        Annotation::Struct { .. } => "struct",
         Annotation::Function { .. } => "fn",
         Annotation::Unknown | Annotation::Opaque { .. } | Annotation::Constant { .. } => {
             return None;
@@ -230,6 +232,9 @@ fn names_any(annotation: &Annotation, names: &HashSet<String>) -> bool {
         Annotation::Tuple { elements, .. } => {
             elements.iter().any(|element| names_any(element, names))
         }
+        Annotation::Struct { fields, .. } => fields
+            .iter()
+            .any(|field| names_any(&field.annotation, names)),
         Annotation::Function {
             params,
             return_type,

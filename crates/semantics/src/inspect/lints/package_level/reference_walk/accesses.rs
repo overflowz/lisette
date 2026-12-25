@@ -171,7 +171,7 @@ pub(super) fn walk_struct_call(
             }
             Some(owner)
         }
-        StructCallResolution::Unresolved => None,
+        StructCallResolution::Unresolved | StructCallResolution::AnonymousStruct => None,
     };
     insert_owner_reference(package, name, owner, graph, alias_map, enclosing_item);
     for f in field_assignments {

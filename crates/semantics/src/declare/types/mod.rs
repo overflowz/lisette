@@ -236,6 +236,11 @@ impl Declarer<'_> {
                     self.collect_type_names(store, element, names);
                 }
             }
+            Annotation::Struct { fields, .. } => {
+                for field in fields {
+                    self.collect_type_names(store, &field.annotation, names);
+                }
+            }
             Annotation::Unknown | Annotation::Opaque { .. } | Annotation::Constant { .. } => {}
         }
     }

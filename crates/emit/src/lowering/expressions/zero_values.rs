@@ -17,6 +17,7 @@ use crate::target::names::go_name::GeneratedPackage;
 use crate::target::names::go_name::GoExport;
 use crate::target::types::enum_layout::EnumForm;
 use crate::target::types::go_type::GoType;
+use syntax::go_names;
 use syntax::package_id::is_go_import;
 use syntax::program::GoOptionRepresentation;
 use syntax::program::SlotOrigin;
@@ -127,6 +128,26 @@ impl Planner<'_> {
                 GoExpression::empty_composite(GoType::map_of(&key, &value))
             }
             (TypeKind::Nominal { id, .. }, _) => self.lisette_zero_nominal(ty, id),
+            (TypeKind::Struct(shape), _) => {
+                let go_ty = self.queries().go_type(ty);
+                if self.facts.go_zero_is_lisette_zero(ty) {
+                    return GoExpression::empty_composite(go_ty);
+                }
+                let pairs = shape
+                    .fields
+                    .iter()
+                    .filter_map(|field| {
+                        let zero =
+                            self.lisette_zero_expression(&field.ty, ZeroSpelling::OmitGoZero)?;
+                        Some((
+                            go_names::structural_field_go_name(&field.name, field.exported)
+                                .into_owned(),
+                            zero,
+                        ))
+                    })
+                    .collect();
+                GoExpression::struct_literal(go_ty, pairs, CompositeLayout::ByWidth)
+            }
             (TypeKind::Tuple(slots), ValueLayout::Tuple { elements, .. }) => {
                 let parts: Vec<GoExpression> = elements
                     .iter()

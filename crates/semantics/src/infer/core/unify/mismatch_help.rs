@@ -8,7 +8,7 @@ use TypeKind::{Function, Nominal};
 use diagnostics::LisetteDiagnostic;
 use diagnostics::infer;
 use syntax::ast::Span;
-use syntax::types::{Bound, Type, TypeKind, contains_unknown};
+use syntax::types::{Bound, Type, TypeField, TypeKind, contains_unknown};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ClosureAdapter {
@@ -176,6 +176,26 @@ fn filled_structure(expected: &Type, actual: &Type) -> Type {
                     .collect(),
             )
         }
+        TypeKind::Struct(shape) => {
+            let TypeKind::Struct(other_shape) = actual.kind() else {
+                return expected.clone();
+            };
+            if shape.fields.len() != other_shape.fields.len() {
+                return expected.clone();
+            }
+            Type::anonymous_struct(
+                shape
+                    .fields
+                    .iter()
+                    .zip(other_shape.fields.iter())
+                    .map(|(expected, actual)| TypeField {
+                        name: expected.name.clone(),
+                        exported: expected.exported,
+                        ty: fill_parameters_from_actual(&expected.ty, &actual.ty),
+                    })
+                    .collect(),
+            )
+        }
         TypeKind::Array { length, element } => {
             let TypeKind::Array {
                 length: other_length,
@@ -242,6 +262,7 @@ fn filled_structure(expected: &Type, actual: &Type) -> Type {
 fn arity_difference<'a>(expected: &'a Type, actual: &'a Type) -> Option<(&'a Type, &'a Type)> {
     let differs = match (expected.kind(), actual.kind()) {
         (TypeKind::Tuple(a), TypeKind::Tuple(b)) => a.len() != b.len(),
+        (TypeKind::Struct(a), TypeKind::Struct(b)) => a.fields.len() != b.fields.len(),
         (TypeKind::Array { length: a, .. }, TypeKind::Array { length: b, .. }) => a != b,
         (Function(a), Function(b)) => a.params.len() != b.params.len(),
         _ => false,

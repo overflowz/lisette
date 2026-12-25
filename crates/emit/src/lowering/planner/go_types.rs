@@ -4,6 +4,7 @@ use crate::target::names::go_name;
 use crate::target::names::packages::PackageUse;
 use crate::target::types::go_type::{ChannelDirection, GoType, is_prelude_type};
 use crate::target::types::return_abi::CallableReturnAbi;
+use syntax::go_names;
 use syntax::package_id::{GO_IMPORT_PREFIX, strip_go_prefix, strip_prelude_prefix};
 use syntax::program::DefinitionBody;
 use syntax::program::GoOptionRepresentation;
@@ -151,6 +152,7 @@ impl PlannerQueries<'_, '_> {
             | TypeKind::Parameter(_)
             | TypeKind::Never
             | TypeKind::Tuple(_)
+            | TypeKind::Struct(_)
             | TypeKind::Array { .. }
             | TypeKind::Error(_)
             | TypeKind::ReceiverPlaceholder => return None,
@@ -268,6 +270,19 @@ impl PlannerQueries<'_, '_> {
             } => self.constructor_go_type(id, parameters, ty),
             TypeKind::Simple(SimpleKind::Unit) | TypeKind::Never => GoType::structure(Vec::new()),
             TypeKind::Simple(kind) => GoType::new(kind.leaf_name().to_string()),
+            TypeKind::Struct(shape) => GoType::structure(
+                shape
+                    .fields
+                    .iter()
+                    .map(|field| {
+                        (
+                            go_names::structural_field_go_name(&field.name, field.exported)
+                                .into_owned(),
+                            self.go_type(&field.ty),
+                        )
+                    })
+                    .collect(),
+            ),
             TypeKind::Compound {
                 kind,
                 args: arguments,

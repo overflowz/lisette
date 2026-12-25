@@ -1,0 +1,53 @@
+---
+source: tests/fast_suite/spec/emit/types.rs
+description: "\npub fn origin() -> struct { pub x: int, pub y: int } {\n  struct { x: 0, y: 0 }\n}\n\nfn translate(p: struct { x: int, y: int }, dx: int, dy: int) -> struct { x: int, y: int } {\n  struct { x: p.x + dx, y: p.y + dy }\n}\n\nfn sum(p: struct { x: int, y: int }) -> int {\n  match p {\n    struct { x, y } => x + y,\n  }\n}\n\nfn main() {\n  let mut p = struct { x: 1, y: 2 }\n  p.x = 5\n  let q = translate(p, 3, 4)\n  let moved = struct { x: q.x + 1, ..q }\n  let struct { x, y } = q\n  let origin = origin()\n  let _ = moved\n  let _ = origin\n  let _ = x + y\n  let _ = sum(q)\n}\n"
+---
+package main
+
+func Origin() struct {
+	X int
+	Y int
+} {
+	return struct {
+		X int
+		Y int
+	}{X: 0, Y: 0}
+}
+
+func translate(p struct {
+	x int
+	y int
+}, dx, dy int) struct {
+	x int
+	y int
+} {
+	return struct {
+		x int
+		y int
+	}{x: p.x + dx, y: p.y + dy}
+}
+
+func sum(p struct {
+	x int
+	y int
+}) int {
+	return p.x + p.y
+}
+
+func main() {
+	p := struct {
+		x int
+		y int
+	}{x: 1, y: 2}
+	p.x = 5
+	q := translate(p, 3, 4)
+	moved := q
+	moved.x = q.x + 1
+	x := q.x
+	y := q.y
+	origin := Origin()
+	_ = moved
+	_ = origin
+	_ = x + y
+	sum(q)
+}

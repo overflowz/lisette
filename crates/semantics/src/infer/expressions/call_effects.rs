@@ -389,6 +389,10 @@ impl InferCtx<'_> {
             TypeKind::Tuple(elements) => elements
                 .iter()
                 .any(|ty| self.type_shares_storage(ty, on_path)),
+            TypeKind::Struct(shape) => shape
+                .fields
+                .iter()
+                .any(|field| self.type_shares_storage(&field.ty, on_path)),
             TypeKind::Array { element, .. } => self.type_shares_storage(&element, on_path),
             TypeKind::Nominal {
                 id,

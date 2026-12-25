@@ -148,6 +148,12 @@ impl Verifier<'_> {
                     .for_each(|field| self.verify_pattern(&field.value));
                 matches!(resolution, RecordPatternResolution::Unresolved)
             }
+            Pattern::AnonymousStruct { fields, .. } => {
+                fields
+                    .iter()
+                    .for_each(|field| self.verify_pattern(&field.value));
+                false
+            }
             Pattern::Tuple { elements, .. }
             | Pattern::Or {
                 patterns: elements, ..

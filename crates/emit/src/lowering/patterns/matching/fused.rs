@@ -795,6 +795,7 @@ fn classify_partial_outcome_arms(arms: &[MatchArm]) -> Option<PartialOutcomeArms
         | Pattern::Unit { .. }
         | Pattern::EnumVariant { .. }
         | Pattern::Struct { .. }
+        | Pattern::AnonymousStruct { .. }
         | Pattern::Tuple { .. }
         | Pattern::Identifier { .. }
         | Pattern::Slice { .. }
@@ -928,6 +929,7 @@ pub(in crate::lowering) fn field_binding(pattern: &Pattern) -> Option<Option<Fus
         | Pattern::Unit { .. }
         | Pattern::EnumVariant { .. }
         | Pattern::Struct { .. }
+        | Pattern::AnonymousStruct { .. }
         | Pattern::Tuple { .. }
         | Pattern::Slice { .. }
         | Pattern::Or { .. }

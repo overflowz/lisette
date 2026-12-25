@@ -236,7 +236,7 @@ fn walk_pattern<'a, C, F: FnMut(&'a Pattern, PatternSite, &mut C)>(
             }
         }
 
-        Pattern::Struct { fields, .. } => {
+        Pattern::Struct { fields, .. } | Pattern::AnonymousStruct { fields, .. } => {
             for field in fields {
                 walk_pattern(&field.value, site, state, visitor);
             }

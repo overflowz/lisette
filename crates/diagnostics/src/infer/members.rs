@@ -88,11 +88,33 @@ pub fn missing_struct_fields(
         span.byte_offset + qualifier_offset,
         simple_name.len() as u32,
     );
+    let title = if struct_name == "struct" {
+        "Anonymous struct is missing fields".to_string()
+    } else {
+        format!("Struct `{}` is missing fields", simple_name)
+    };
 
-    LisetteDiagnostic::error(format!("Struct `{}` is missing fields", simple_name))
+    LisetteDiagnostic::error(title)
         .infer_code("missing_struct_fields")
         .label(&name_span, format!("missing fields: {}", fields_list))
         .help("Initialize all fields, or add `..` to autofill the rest")
+}
+
+pub fn anonymous_struct_autofill_requires_type(span: Span) -> LisetteDiagnostic {
+    LisetteDiagnostic::error("Cannot infer struct fields")
+        .infer_code("anonymous_struct_autofill_requires_type")
+        .label(&span, "`..` needs a known anonymous struct type")
+        .help("Add a type annotation, e.g. `let item: struct { name: string } = struct { .. }`")
+}
+
+pub fn anonymous_struct_spread_not_struct(ty: &Type, span: Span) -> LisetteDiagnostic {
+    LisetteDiagnostic::error("Invalid struct spread")
+        .infer_code("anonymous_struct_spread_not_struct")
+        .label(
+            &span,
+            format!("spread value has type `{ty}`, not an anonymous struct"),
+        )
+        .help("Spread an anonymous struct value into an anonymous struct literal")
 }
 
 pub fn unresolved_receiver_type(member: &str, span: Span) -> LisetteDiagnostic {

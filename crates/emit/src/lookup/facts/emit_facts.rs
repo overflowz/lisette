@@ -316,6 +316,10 @@ impl<'a> EmitFacts<'a> {
                 matches!(kind, CompoundKind::Slice | CompoundKind::EnumeratedSlice)
             }
             TypeKind::Tuple(elements) => elements.iter().all(|e| self.go_zero_is_lisette_zero(e)),
+            TypeKind::Struct(shape) => shape
+                .fields
+                .iter()
+                .all(|field| self.go_zero_is_lisette_zero(&field.ty)),
             TypeKind::Array { length, element } => {
                 *length == 0 || self.go_zero_is_lisette_zero(element)
             }

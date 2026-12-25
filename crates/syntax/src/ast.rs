@@ -461,13 +461,14 @@ pub enum StructCallResolution {
     Unresolved,
     Struct { name: Symbol, owner: OwnerName },
     Variant { name: Symbol, owner: OwnerName },
+    AnonymousStruct,
 }
 
 impl StructCallResolution {
     pub fn variant_name(&self) -> Option<&str> {
         match self {
             Self::Variant { name, .. } => name.rsplit_once('.').map(|(_, variant)| variant),
-            Self::Struct { .. } | Self::Unresolved => None,
+            Self::Struct { .. } | Self::AnonymousStruct | Self::Unresolved => None,
         }
     }
 }
@@ -537,6 +538,12 @@ pub enum Pattern {
         ty: Type,
         span: Span,
     },
+    AnonymousStruct {
+        fields: Vec<StructFieldPattern>,
+        rest: bool,
+        ty: Type,
+        span: Span,
+    },
     Tuple {
         elements: Vec<Self>,
         span: Span,
@@ -587,7 +594,7 @@ pub fn outermost_or_patterns(pattern: &Pattern) -> Vec<&Pattern> {
         | Pattern::Slice {
             prefix: patterns, ..
         } => patterns.iter().flat_map(outermost_or_patterns).collect(),
-        Pattern::Struct { fields, .. } => fields
+        Pattern::Struct { fields, .. } | Pattern::AnonymousStruct { fields, .. } => fields
             .iter()
             .flat_map(|field| outermost_or_patterns(&field.value))
             .collect(),
@@ -670,34 +677,9 @@ pub fn expand_or_patterns<'a>(
                 span: *span,
             }
         }),
-        Pattern::Struct {
-            identifier,
-            fields,
-            rest,
-            resolution,
-            ty,
-            span,
-        } => expand_children(
-            pattern,
-            fields.iter().map(|field| &field.value),
-            split,
-            |values| Pattern::Struct {
-                identifier: identifier.clone(),
-                fields: fields
-                    .iter()
-                    .zip(values)
-                    .map(|(field, value)| StructFieldPattern {
-                        name: field.name.clone(),
-                        name_span: field.name_span,
-                        value,
-                    })
-                    .collect(),
-                rest: *rest,
-                resolution: resolution.clone(),
-                ty: ty.clone(),
-                span: *span,
-            },
-        ),
+        Pattern::Struct { .. } | Pattern::AnonymousStruct { .. } => {
+            expand_struct_pattern(pattern, split)
+        }
         Pattern::Slice {
             prefix,
             rest,
@@ -715,6 +697,61 @@ pub fn expand_or_patterns<'a>(
         | Pattern::Literal { .. }
         | Pattern::Unit { .. } => unexpanded(pattern),
     }
+}
+
+fn expand_struct_pattern<'a>(
+    pattern: &'a Pattern,
+    split: &impl Fn(&Pattern) -> bool,
+) -> Vec<OrExpansion<'a>> {
+    let (fields, naming, rest, ty, span) = match pattern {
+        Pattern::Struct {
+            identifier,
+            fields,
+            rest,
+            resolution,
+            ty,
+            span,
+        } => (fields, Some((identifier, resolution)), *rest, ty, *span),
+        Pattern::AnonymousStruct {
+            fields,
+            rest,
+            ty,
+            span,
+        } => (fields, None, *rest, ty, *span),
+        _ => unreachable!("expand_struct_pattern called with non-struct pattern"),
+    };
+    expand_children(
+        pattern,
+        fields.iter().map(|field| &field.value),
+        split,
+        |values| {
+            let fields = fields
+                .iter()
+                .zip(values)
+                .map(|(field, value)| StructFieldPattern {
+                    name: field.name.clone(),
+                    name_span: field.name_span,
+                    value,
+                })
+                .collect();
+            match naming {
+                Some((identifier, resolution)) => Pattern::Struct {
+                    identifier: identifier.clone(),
+                    fields,
+                    rest,
+                    resolution: resolution.clone(),
+                    ty: ty.clone(),
+                    span,
+                },
+                None => Pattern::AnonymousStruct {
+                    fields,
+                    rest,
+                    ty: ty.clone(),
+                    span,
+                },
+            }
+        },
+    )
 }
 
 fn unexpanded(pattern: &Pattern) -> Vec<OrExpansion<'_>> {
@@ -773,6 +810,7 @@ impl Pattern {
             | Pattern::Literal { span, .. }
             | Pattern::EnumVariant { span, .. }
             | Pattern::Struct { span, .. }
+            | Pattern::AnonymousStruct { span, .. }
             | Pattern::WildCard { span, .. }
             | Pattern::Unit { span, .. }
             | Pattern::Tuple { span, .. }
@@ -792,6 +830,7 @@ impl Pattern {
             Pattern::Literal { ty, .. }
             | Pattern::EnumVariant { ty, .. }
             | Pattern::Struct { ty, .. }
+            | Pattern::AnonymousStruct { ty, .. }
             | Pattern::Unit { ty, .. } => Some(ty.clone()),
             Pattern::AsBinding { pattern, .. } => pattern.get_type(),
         }
@@ -821,7 +860,7 @@ impl Pattern {
             } => elements
                 .iter()
                 .for_each(|element| element.for_each_binding(visit)),
-            Pattern::Struct { fields, .. } => fields
+            Pattern::Struct { fields, .. } | Pattern::AnonymousStruct { fields, .. } => fields
                 .iter()
                 .for_each(|field| field.value.for_each_binding(visit)),
             Pattern::Slice { prefix, rest, .. } => {
@@ -1287,6 +1326,16 @@ impl Default for CallTypeArguments {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct StructAnnotationField {
+    pub visibility: Visibility,
+    pub name: EcoString,
+    pub name_span: Span,
+    pub annotation: Annotation,
+    pub span: Span,
+}
+
 #[derive(Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Annotation {
@@ -1304,6 +1353,10 @@ pub enum Annotation {
     },
     Tuple {
         elements: Vec<Self>,
+        span: Span,
+    },
+    Struct {
+        fields: Vec<StructAnnotationField>,
         span: Span,
     },
     Unknown,
@@ -1349,6 +1402,11 @@ impl fmt::Debug for Annotation {
                 .field("elements", elements)
                 .field("span", span)
                 .finish(),
+            Self::Struct { fields, span } => f
+                .debug_struct("Struct")
+                .field("fields", fields)
+                .field("span", span)
+                .finish(),
             Self::Unknown => write!(f, "Unknown"),
             Self::Opaque { span } => f.debug_struct("Opaque").field("span", span).finish(),
             Self::Constant { value, text, span } => f
@@ -1377,8 +1435,9 @@ impl Annotation {
             Self::Constructor { span, .. }
             | Self::Function { span, .. }
             | Self::Tuple { span, .. }
-            | Self::Opaque { span }
-            | Self::Constant { span, .. } => *span,
+            | Self::Struct { span, .. }
+            | Self::Constant { span, .. }
+            | Self::Opaque { span } => *span,
             Self::Unknown => Span::dummy(),
         }
     }

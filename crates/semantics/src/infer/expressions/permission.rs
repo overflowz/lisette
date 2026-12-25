@@ -46,10 +46,12 @@ impl InferCtx<'_> {
         subject_ty: &Type,
     ) {
         let peeled = subject_ty.strip_refs();
-        if let TypeKind::Nominal { id, .. } = peeled.kind()
-            && self.store.nominal_declares_writable_components(id)
-            && self.owner_grants_write(subject_ty)
-        {
+        let declares_writable_components = match peeled.kind() {
+            TypeKind::Nominal { id, .. } => self.store.nominal_declares_writable_components(id),
+            TypeKind::Struct(shape) => shape.fields.iter().any(|field| field.ty.demotion_changes()),
+            _ => false,
+        };
+        if declares_writable_components && self.owner_grants_write(subject_ty) {
             self.mark_place_root_mutated(subject);
         }
     }
@@ -286,6 +288,17 @@ impl InferCtx<'_> {
             ) => (!writable || value.is_writable()) && pairwise(declared_params, value_params),
             (TypeKind::Tuple(declared_elements), TypeKind::Tuple(value_elements)) => {
                 pairwise(declared_elements, value_elements)
+            }
+            (TypeKind::Struct(declared_shape), TypeKind::Struct(value_shape)) => {
+                declared_shape.fields.len() == value_shape.fields.len()
+                    && declared_shape
+                        .fields
+                        .iter()
+                        .zip(value_shape.fields.iter())
+                        .all(|(declared, value)| {
+                            declared.name == value.name
+                                && self.value_provides_declared_permissions(&declared.ty, &value.ty)
+                        })
             }
             (
                 TypeKind::Array {

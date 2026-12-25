@@ -68,7 +68,7 @@ impl<'a> FreezeFolder<'a> {
                     self.freeze_pattern(f);
                 }
             }
-            Pattern::Struct { ty, fields, .. } => {
+            Pattern::Struct { ty, fields, .. } | Pattern::AnonymousStruct { ty, fields, .. } => {
                 self.freeze_ty(ty);
                 for f in fields {
                     self.freeze_pattern(&mut f.value);

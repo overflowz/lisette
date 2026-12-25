@@ -53,6 +53,11 @@ pub(super) fn walk_annotation(
                 walk_annotation(package, e, graph, alias_map, from);
             }
         }
+        Annotation::Struct { fields, .. } => {
+            for field in fields {
+                walk_annotation(package, &field.annotation, graph, alias_map, from);
+            }
+        }
         Annotation::Unknown | Annotation::Opaque { .. } | Annotation::Constant { .. } => {}
     }
 }
@@ -85,6 +90,11 @@ fn walk_type(
         TypeKind::Tuple(elems) => {
             for e in elems {
                 walk_type(package, e, graph, alias_map, from);
+            }
+        }
+        TypeKind::Struct(shape) => {
+            for field in &shape.fields {
+                walk_type(package, &field.ty, graph, alias_map, from);
             }
         }
         TypeKind::Compound { args, .. } => {

@@ -1,0 +1,52 @@
+---
+source: tests/fast_suite/spec/emit/types.rs
+description: "\ntype Point = struct { x: int, y: int }\n\nfn first<T>(item: struct { value: T, label: string }) -> T {\n  item.value\n}\n\nfn main() {\n  let point: Point = struct { x: 1, y: 2 }\n  let nested: struct { origin: Point, size: struct { w: int, h: int } } =\n    struct { origin: point, size: struct { w: 30, h: 40 } }\n  let points: Slice<struct { x: int, y: int }> = [point, struct { x: 3, y: 4 }]\n  let empty: struct { x: int, y: int } = struct { .. }\n  let filled: struct { items: Map<string, int>, count: int } = struct { count: 2, .. }\n  let value: int = first(struct { value: 7, label: \"seven\" })\n  let _ = nested.origin.x + nested.size.w + points[0].x + value + empty.y\n  let _ = filled.items\n}\n"
+---
+package main
+
+type point = struct {
+	x int
+	y int
+}
+
+func first[T any](item struct {
+	value T
+	label string
+}) T {
+	return item.value
+}
+
+func main() {
+	point2 := point{x: 1, y: 2}
+	nested := struct {
+		origin point
+		size   struct {
+			w int
+			h int
+		}
+	}{
+		origin: point2,
+		size: struct {
+			w int
+			h int
+		}{w: 30, h: 40},
+	}
+	points := []struct {
+		x int
+		y int
+	}{point2, {x: 3, y: 4}}
+	empty := struct {
+		x int
+		y int
+	}{}
+	filled := struct {
+		items map[string]int
+		count int
+	}{count: 2, items: map[string]int{}}
+	value := first(struct {
+		value int
+		label string
+	}{value: 7, label: "seven"})
+	_ = nested.origin.x + nested.size.w + points[0].x + value + empty.y
+	_ = filled.items
+}

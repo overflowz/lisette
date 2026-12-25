@@ -53,7 +53,7 @@ fn check_as_bindings(pattern: &Pattern, sink: &LocalSink) {
                 check_as_bindings(elem, sink);
             }
         }
-        Pattern::Struct { fields, .. } => {
+        Pattern::Struct { fields, .. } | Pattern::AnonymousStruct { fields, .. } => {
             for field in fields {
                 check_as_bindings(&field.value, sink);
             }

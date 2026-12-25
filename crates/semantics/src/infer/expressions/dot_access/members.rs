@@ -15,6 +15,25 @@ use syntax::types::{SubstitutionMap, Symbol, Type, TypeKind, substitute};
 
 impl InferCtx<'_> {
     pub(super) fn as_struct_field(&mut self, args: &DotAccess) -> Option<Expression> {
+        if let TypeKind::Struct(shape) = args.deref_ty.kind() {
+            let shape = shape.clone();
+            let field = shape
+                .fields
+                .iter()
+                .find(|field| field.name == args.member_name)?;
+            let field_ty = field.ty.resolve_in(&self.env);
+            self.mark_owner_mutated_for_writable_component(
+                args.expression,
+                args.expression_ty,
+                &field_ty,
+            );
+            self.record_field_selection(FieldKey::Access(args.id), &field_ty, &args.deref_ty);
+            let resolution = DotAccessResolution::StructField {
+                is_exported: field.exported,
+                declaring_type: None,
+            };
+            return Some(self.finish_field_access(args, field_ty, resolution));
+        }
         let store = self.store;
         let TypeKind::Nominal {
             id: qualified_name, ..

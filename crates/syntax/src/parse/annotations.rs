@@ -1,7 +1,8 @@
 use super::{MAX_TUPLE_ARITY, ParamMode, Parser};
 use crate::EcoString;
 use crate::ast::{
-    Annotation, Attribute, Expression, FunctionBody, Generic, Literal, Span, Visibility,
+    Annotation, Attribute, Expression, FunctionBody, Generic, Literal, Span, StructAnnotationField,
+    Visibility,
 };
 use crate::lex::Token;
 use crate::lex::TokenKind::*;
@@ -47,6 +48,9 @@ impl<'source> Parser<'source> {
                 }
             }
             LeftParen => self.parse_tuple_annotation(),
+            Struct if self.stream.peek_ahead(1).kind == LeftCurlyBrace => {
+                self.parse_anonymous_struct_annotation()
+            }
             LeftSquareBracket => {
                 let start = self.current_token();
                 self.next();
@@ -72,6 +76,66 @@ impl<'source> Parser<'source> {
             Integer => self.parse_constant_annotation(),
             _ => self.parse_named_annotation(),
         }
+    }
+
+    fn parse_anonymous_struct_annotation(&mut self) -> Annotation {
+        let start = self.current_token();
+        self.next(); // `struct`
+        self.ensure(LeftCurlyBrace);
+
+        let mut fields = Vec::new();
+        let mut seen_fields = rustc_hash::FxHashMap::default();
+
+        while self.is_not(RightCurlyBrace) && !self.at_eof() {
+            let position = self.stream.position;
+            if let Some(field) = self.parse_anonymous_struct_field(&mut seen_fields) {
+                fields.push(field);
+            }
+            self.expect_comma_or(RightCurlyBrace);
+            self.ensure_progress(position, RightCurlyBrace);
+        }
+
+        self.ensure(RightCurlyBrace);
+        Annotation::Struct {
+            fields,
+            span: self.span_from_offset(start.byte_offset),
+        }
+    }
+
+    fn parse_anonymous_struct_field(
+        &mut self,
+        seen_fields: &mut rustc_hash::FxHashMap<EcoString, Span>,
+    ) -> Option<StructAnnotationField> {
+        let field_start = self.current_token();
+
+        let visibility = if self.advance_if(Pub) {
+            Visibility::Public
+        } else {
+            Visibility::Private
+        };
+
+        if self.is_not(Identifier) {
+            self.track_error("expected field name", "Field names must be identifiers.");
+            if self.is_not(RightCurlyBrace) {
+                self.next();
+            }
+            return None;
+        }
+
+        let name_token = self.current_token();
+        let name_span = self.span_from_token(name_token);
+        let name = self.read_identifier();
+        self.record_struct_field_name(&name, name_span, seen_fields);
+
+        self.ensure(Colon);
+        let annotation = self.parse_annotation();
+        Some(StructAnnotationField {
+            visibility,
+            name,
+            name_span,
+            annotation,
+            span: self.span_from_offset(field_start.byte_offset),
+        })
     }
 
     fn parse_constant_annotation(&mut self) -> Annotation {

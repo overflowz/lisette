@@ -305,6 +305,17 @@ impl<'a> EmitFacts<'a> {
     }
 
     fn field_is_public(&self, struct_ty: &Type, field_name: &str) -> bool {
+        let shape_ty = struct_ty.receiver_shape();
+        if let TypeKind::Struct(shape) = shape_ty.kind() {
+            return shape
+                .fields
+                .iter()
+                .find(|field| field.name == field_name)
+                .unwrap_or_else(|| {
+                    panic!("internal error: `{struct_ty:?}` has no field `{field_name}`")
+                })
+                .exported;
+        }
         let resolved = self
             .resolve_nominal(struct_ty)
             .unwrap_or_else(|| panic!("internal error: `{struct_ty:?}` is not a named type"));
@@ -452,6 +463,13 @@ impl<'a> EmitFacts<'a> {
         field: &str,
         semantic_export: GoExport,
     ) -> String {
+        let shape_ty = ty.receiver_shape();
+        if let TypeKind::Struct(shape) = shape_ty.kind()
+            && let Some(declared) = shape.fields.iter().find(|declared| declared.name == field)
+        {
+            return go_names::structural_field_go_name(&declared.name, declared.exported)
+                .into_owned();
+        }
         if let Some(name) = self
             .resolve_nominal(ty)
             .and_then(|resolved| self.field_go_attribute(resolved.id.as_str(), field))
@@ -478,6 +496,7 @@ pub(crate) fn go_name_for_binding(pattern: &Pattern) -> Option<SourceName> {
         | Pattern::Unit { .. }
         | Pattern::EnumVariant { .. }
         | Pattern::Struct { .. }
+        | Pattern::AnonymousStruct { .. }
         | Pattern::Tuple { .. }
         | Pattern::WildCard { .. }
         | Pattern::Slice { .. }

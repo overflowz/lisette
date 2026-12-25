@@ -181,6 +181,17 @@ impl<'a> ComparabilityCheck<'a> {
             }
         }
 
+        if let TypeKind::Struct(shape) = ty.kind() {
+            for field in &shape.fields {
+                if let Some(inner) = self.reason(&env.resolve(&field.ty)) {
+                    return Some(nested_reason(
+                        inner,
+                        "a struct containing non-comparable fields",
+                    ));
+                }
+            }
+        }
+
         if let TypeKind::Array { element, .. } = ty.kind()
             && let Some(inner) = self.reason(&env.resolve(element))
         {
@@ -285,6 +296,10 @@ fn reaches_definition(
         TypeKind::Tuple(elements) => elements
             .iter()
             .any(|element| reaches_definition(env, store, &env.resolve(element), target, walk)),
+        TypeKind::Struct(shape) => shape
+            .fields
+            .iter()
+            .any(|field| reaches_definition(env, store, &env.resolve(&field.ty), target, walk)),
         _ => false,
     }
 }

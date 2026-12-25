@@ -125,6 +125,14 @@ pub fn struct_field_is_exported(field: &StructFieldDefinition, struct_forces_exp
                 .any(attributes::field_attribute_forces_export))
 }
 
+pub fn structural_field_go_name(name: &str, exported: bool) -> Cow<'_, str> {
+    if exported {
+        Cow::Owned(escape_keyword(&snake_to_camel(name)).into_owned())
+    } else {
+        Cow::Owned(escape_keyword(&snake_to_lower_camel(name)).into_owned())
+    }
+}
+
 pub fn struct_field_go_name(
     field: &StructFieldDefinition,
     struct_forces_export: bool,

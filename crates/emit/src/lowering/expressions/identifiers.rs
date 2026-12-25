@@ -196,6 +196,7 @@ impl PlannerQueries<'_, '_> {
                 | TypeKind::Parameter(_)
                 | TypeKind::Never
                 | TypeKind::Tuple(_)
+                | TypeKind::Struct(_)
                 | TypeKind::Array { .. }
                 | TypeKind::Error(_)
                 | TypeKind::ReceiverPlaceholder => {}

@@ -1,0 +1,11 @@
+---
+source: tests/fast_suite/spec/format/mod.rs
+description: "fn test() {\n  let p: struct { pub x: int, y: string } = struct { x: 1, y: \"a\" }\n  let q = struct { x: p.x, ..p }\n  match q { struct { x, y } => x }\n}"
+---
+fn test() {
+  let p: struct { pub x: int, y: string } = struct { x: 1, y: "a" }
+  let q = struct { x: p.x, ..p }
+  match q {
+    struct { x, y } => x,
+  }
+}

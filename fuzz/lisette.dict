@@ -6,6 +6,7 @@
 "match"
 "enum"
 "struct"
+"struct {"
 "type"
 "interface"
 "impl"

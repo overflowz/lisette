@@ -165,6 +165,10 @@ impl InferCtx<'_> {
                 self.infer_struct_pattern(pattern, expected_ty, kind)
             }
 
+            pattern @ Pattern::AnonymousStruct { .. } => {
+                self.infer_anonymous_struct_pattern(pattern, expected_ty, kind)
+            }
+
             Pattern::WildCard { span, .. } => Pattern::WildCard {
                 ty: expected_ty,
                 span,
@@ -294,7 +298,8 @@ impl InferCtx<'_> {
                 }
                 self.reject_pattern(span)
             }
-            Pattern::Struct { fields, span, .. } => {
+            Pattern::Struct { fields, span, .. }
+            | Pattern::AnonymousStruct { fields, span, .. } => {
                 for field in fields {
                     let is_shorthand = field.is_shorthand();
                     self.infer_pattern_inner(field.value, error_ty.clone(), kind, is_shorthand);
@@ -503,7 +508,7 @@ pub(super) fn clear_bindings(pattern: &mut Pattern) {
         }
         Pattern::Tuple { elements, .. } => elements.iter_mut().for_each(clear_bindings),
         Pattern::EnumVariant { fields, .. } => fields.iter_mut().for_each(clear_bindings),
-        Pattern::Struct { fields, .. } => {
+        Pattern::Struct { fields, .. } | Pattern::AnonymousStruct { fields, .. } => {
             for field in fields {
                 clear_bindings(&mut field.value);
             }

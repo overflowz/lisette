@@ -1,0 +1,13 @@
+---
+source: tests/fast_suite/spec/emit/types.rs
+description: "\nfn make() -> struct {} {\n  struct {}\n}\n\nfn main() {\n  let empty: struct {} = struct {}\n  let _ = empty\n  let _ = make()\n}\n"
+---
+package main
+
+func make_() struct{} {
+	return struct{}{}
+}
+
+func main() {
+	make_()
+}

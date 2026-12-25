@@ -1,0 +1,12 @@
+---
+source: tests/fast_suite/spec/emit/types.rs
+description: "\nimport geo \"go:example.com/geo\"\n\nfn span() -> int {\n  let bounds: struct { pub min_x: int, pub max_x: int } = geo.Bounds()\n  bounds.max_x - bounds.min_x\n}\n"
+---
+package main
+
+import "example.com/geo"
+
+func span() int {
+	bounds := geo.Bounds()
+	return bounds.MaxX - bounds.MinX
+}

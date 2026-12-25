@@ -22,7 +22,7 @@ pub(crate) fn pattern_type_at(
         Pattern::Or { patterns, .. } => patterns
             .iter()
             .find_map(|alternative| pattern_type_at(snapshot, alternative, offset)),
-        Pattern::Struct { fields, .. } => fields
+        Pattern::Struct { fields, .. } | Pattern::AnonymousStruct { fields, .. } => fields
             .iter()
             .find_map(|field| pattern_type_at(snapshot, &field.value, offset)),
         Pattern::Slice { prefix, rest, .. } => prefix

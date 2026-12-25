@@ -117,6 +117,7 @@ fn is_singleton_pattern(pattern: &Pattern, store: &Store) -> bool {
         Pattern::Unit { .. }
         | Pattern::Identifier { .. }
         | Pattern::WildCard { .. }
+        | Pattern::AnonymousStruct { .. }
         | Pattern::Slice { .. }
         | Pattern::Or { .. } => false,
     }

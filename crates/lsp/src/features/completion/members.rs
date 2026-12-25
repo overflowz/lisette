@@ -6,7 +6,7 @@ use syntax::ast::Expression;
 use syntax::lex::{Lexer, Token, TokenKind};
 use syntax::program::DefinitionBody;
 use syntax::types::TypeList;
-use syntax::types::{Type, TypeKind};
+use syntax::types::{StructType, Type, TypeKind};
 
 use crate::features::traversal::find_expression_at;
 use crate::workspace::snapshot::AnalysisSnapshot;
@@ -15,6 +15,33 @@ use syntax::program;
 use syntax::program::Definition;
 use syntax::program::File;
 use syntax::types;
+
+pub(crate) fn structural_completions(shape: &StructType) -> Vec<CompletionItem> {
+    shape
+        .fields
+        .iter()
+        .map(|field| CompletionItem {
+            label: field.name.to_string(),
+            kind: Some(CompletionItemKind::FIELD),
+            detail: Some(field.ty.to_string()),
+            ..Default::default()
+        })
+        .collect()
+}
+
+pub(crate) fn structural_literal_completions(
+    shape: &StructType,
+    assigned: &[StructFieldAssignment],
+    offset: u32,
+) -> Vec<CompletionItem> {
+    let mut items = structural_completions(shape);
+    items.retain(|item| {
+        !assigned.iter().any(|assignment| {
+            assignment.name.as_str() == item.label && !cursor_on_name(assignment, offset)
+        })
+    });
+    items
+}
 
 pub(crate) fn get_instance_completions(
     type_id: &str,

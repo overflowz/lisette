@@ -1,0 +1,30 @@
+type Point = struct { x: int, y: int }
+
+fn moved_point() -> struct { x: int, label: string } {
+  let p: struct { x: int, y: int } = struct { x: 10, y: 20 }
+  let nested: struct { origin: Point, size: struct { w: int, h: int } } =
+    struct { origin: p, size: struct { w: 4, h: 5 } }
+  let moved: struct { x: int, y: int } = struct { x: p.x + 1, ..p }
+  let zeroed: struct { x: int, y: int } = struct { .. }
+  let struct { x, y } = moved
+  let total = match zeroed {
+    struct { x: left, y: right } => left + right + x + y,
+  }
+  let _ = nested.origin.x + nested.size.w
+  struct { x: total, label: "anonymous" }
+}
+
+fn anonymous_public() -> struct { pub x: int, pub label: string } {
+  struct { x: 7, label: "seven" }
+}
+
+fn anonymous_generic<T>(item: struct { value: T, label: string }) -> T {
+  item.value
+}
+
+fn main() {
+  let moved = moved_point()
+  let public = anonymous_public()
+  let _ = anonymous_generic(struct { value: 1, label: "one" })
+  let _ = moved.x + public.x
+}

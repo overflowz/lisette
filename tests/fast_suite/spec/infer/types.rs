@@ -14234,3 +14234,213 @@ pub fn Bad<T>(t: T) -> int
         "{errors:?}"
     );
 }
+
+#[test]
+fn anonymous_struct_annotation_literal_and_field_access() {
+    infer(
+        r#"{
+    let p: struct { x: int, label: string } = struct { x: 1, label: "a" };
+    p.x
+    }"#,
+    )
+    .assert_type_int();
+}
+
+#[test]
+fn anonymous_struct_field_can_be_mutated_through_mut_binding() {
+    infer(
+        r#"{
+    let mut p = struct { x: 1, y: 2 };
+    p.x = 5;
+    p.x
+    }"#,
+    )
+    .assert_type_int();
+}
+
+#[test]
+fn anonymous_struct_literal_type_is_inferred() {
+    infer(
+        r#"{
+    let p = struct { x: 1, label: "a" };
+    let q: struct { x: int, label: string } = p;
+    q.label
+    }"#,
+    )
+    .assert_type_string();
+}
+
+#[test]
+fn anonymous_struct_spread_and_autofill() {
+    infer(
+        r#"{
+    let p = struct { x: 1, y: 2 };
+    let q = struct { x: p.x + 1, ..p };
+    let r: struct { x: int, y: int } = struct { x: 3, .. };
+    q.x + r.y
+    }"#,
+    )
+    .assert_type_int();
+}
+
+#[test]
+fn anonymous_struct_patterns_destructure_fields() {
+    infer(
+        r#"{
+    let p: struct { x: int, label: string } = struct { x: 1, label: "a" };
+    let struct { x, label } = p;
+    match p { struct { x: other_x, label } => x + other_x }
+    }"#,
+    )
+    .assert_type_int();
+}
+
+#[test]
+fn anonymous_struct_nested_container_alias_and_generic() {
+    infer(
+        r#"
+type Point = struct { x: int, y: int }
+
+fn first<T>(item: struct { value: T, label: string }) -> T {
+  item.value
+}
+
+fn main() {
+  let point: Point = struct { x: 1, y: 2 };
+  let nested: struct { origin: Point, size: struct { w: int, h: int } } =
+    struct { origin: point, size: struct { w: 30, h: 40 } };
+  let points: Slice<struct { x: int, y: int }> = [point, struct { x: 3, y: 4 }];
+  let value: int = first(struct { value: 7, label: "seven" });
+  let _ = nested.origin.x + nested.size.w + points[0].x + value;
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn anonymous_struct_missing_field_is_reported() {
+    infer(
+        r#"{
+    let p: struct { x: int, y: string } = struct { x: 1 };
+    p
+    }"#,
+    )
+    .assert_infer_code("missing_struct_fields");
+}
+
+#[test]
+fn anonymous_struct_unknown_field_is_reported() {
+    infer(
+        r#"{
+    let p: struct { x: int } = struct { x: 1, other: 2 };
+    p
+    }"#,
+    )
+    .assert_infer_code("member_not_found");
+}
+
+#[test]
+fn anonymous_struct_autofill_requires_expected_type() {
+    infer(
+        r#"{
+    let p = struct { x: 1, .. };
+    p
+    }"#,
+    )
+    .assert_infer_code("anonymous_struct_autofill_requires_type");
+}
+
+#[test]
+fn anonymous_struct_spread_requires_structural_struct() {
+    infer(
+        r#"{
+    let p = struct { x: 1, ..42 };
+    p
+    }"#,
+    )
+    .assert_infer_code("anonymous_struct_spread_not_struct");
+}
+
+#[test]
+fn anonymous_struct_identity_tracks_field_order_and_visibility() {
+    infer(
+        r#"{
+    let p: struct { x: int, y: int } = struct { x: 1, y: 2 };
+    let q: struct { y: int, x: int } = p;
+    q
+    }"#,
+    )
+    .assert_infer_code("type_mismatch");
+
+    infer(
+        r#"{
+    let p: struct { pub x: int } = struct { x: 1 };
+    let q: struct { x: int } = p;
+    q
+    }"#,
+    )
+    .assert_infer_code("type_mismatch");
+}
+
+#[test]
+fn named_struct_is_not_implicitly_anonymous_struct() {
+    infer(
+        r#"
+struct Point { x: int }
+
+fn take(p: struct { x: int }) {}
+
+fn main() {
+  take(Point { x: 1 })
+}
+"#,
+    )
+    .assert_infer_code("type_mismatch");
+}
+
+#[test]
+fn anonymous_struct_pattern_missing_field_is_reported() {
+    infer(
+        r#"{
+    let p: struct { x: int, y: int } = struct { x: 1, y: 2 };
+    match p { struct { x } => x }
+    }"#,
+    )
+    .assert_infer_code("pattern_missing_fields");
+}
+
+#[test]
+fn anonymous_struct_non_comparable_map_key_rejected() {
+    infer(
+        r#"{
+    let m: Map<struct { items: Slice<int> }, int> = Map.new();
+    m
+    }"#,
+    )
+    .assert_infer_code("non_comparable_map_key");
+}
+
+#[test]
+fn anonymous_struct_literal_order_follows_expected_type() {
+    infer(
+        r#"{
+    let p: struct { x: int, y: int } = struct { y: 2, x: 1 };
+    p.x
+    }"#,
+    )
+    .assert_type_int();
+}
+
+#[test]
+fn anonymous_struct_pattern_requires_known_type() {
+    infer(
+        r#"{
+    fn inspect(value: Unknown) -> int {
+      match value { struct { x } => 1 }
+    }
+    0
+    }"#,
+    )
+    .assert_infer_code("cannot_match_on_unknown");
+}

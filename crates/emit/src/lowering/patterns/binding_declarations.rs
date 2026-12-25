@@ -30,7 +30,9 @@ pub(in crate::lowering) fn pattern_binds_name(pattern: &Pattern, name: &str) -> 
         Pattern::Identifier { identifier, .. } => identifier == name,
         Pattern::Tuple { elements, .. } => elements.iter().any(|e| pattern_binds_name(e, name)),
         Pattern::EnumVariant { fields, .. } => fields.iter().any(|f| pattern_binds_name(f, name)),
-        Pattern::Struct { fields, .. } => fields.iter().any(|f| pattern_binds_name(&f.value, name)),
+        Pattern::Struct { fields, .. } | Pattern::AnonymousStruct { fields, .. } => {
+            fields.iter().any(|f| pattern_binds_name(&f.value, name))
+        }
         Pattern::Slice { prefix, rest, .. } => {
             prefix.iter().any(|e| pattern_binds_name(e, name))
                 || matches!(rest, RestPattern::Bind { name: n, .. } if n == name)
@@ -49,7 +51,9 @@ pub(in crate::lowering) fn pattern_has_bindings(pattern: &Pattern) -> bool {
     match pattern {
         Pattern::Tuple { elements, .. } => elements.iter().any(pattern_has_bindings),
         Pattern::EnumVariant { fields, .. } => fields.iter().any(pattern_has_bindings),
-        Pattern::Struct { fields, .. } => fields.iter().any(|f| pattern_has_bindings(&f.value)),
+        Pattern::Struct { fields, .. } | Pattern::AnonymousStruct { fields, .. } => {
+            fields.iter().any(|f| pattern_has_bindings(&f.value))
+        }
         Pattern::Slice { prefix, rest, .. } => {
             prefix.iter().any(pattern_has_bindings) || matches!(rest, RestPattern::Bind { .. })
         }
@@ -81,7 +85,7 @@ impl PlannerQueries<'_, '_> {
             Pattern::EnumVariant { fields, .. } => fields
                 .iter()
                 .any(|f| self.pattern_has_binding_collisions(f)),
-            Pattern::Struct { fields, .. } => fields
+            Pattern::Struct { fields, .. } | Pattern::AnonymousStruct { fields, .. } => fields
                 .iter()
                 .any(|f| self.pattern_has_binding_collisions(&f.value)),
             Pattern::Slice { prefix, rest, .. } => {

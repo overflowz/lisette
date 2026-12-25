@@ -191,6 +191,11 @@ fn annotation_remove_found_type_names(annotation: &Annotation, names: &mut FxHas
                 annotation_remove_found_type_names(e, names);
             }
         }
+        Annotation::Struct { fields, .. } => {
+            for field in fields {
+                annotation_remove_found_type_names(&field.annotation, names);
+            }
+        }
         Annotation::Unknown | Annotation::Opaque { .. } | Annotation::Constant { .. } => {}
     }
 }

@@ -312,9 +312,11 @@ impl InternalTypeLeakChecker<'_> {
             TypeKind::Function(function) => {
                 let return_ann = match annotation {
                     Some(Annotation::Function { return_type, .. }) => Some(return_type.as_ref()),
-                    Some(ann @ (Annotation::Constructor { .. } | Annotation::Tuple { .. })) => {
-                        Some(ann)
-                    }
+                    Some(
+                        ann @ (Annotation::Constructor { .. }
+                        | Annotation::Tuple { .. }
+                        | Annotation::Struct { .. }),
+                    ) => Some(ann),
                     _ => None,
                 };
 
@@ -332,6 +334,18 @@ impl InternalTypeLeakChecker<'_> {
                     let element_annotation =
                         element_annotations.and_then(|annotations| annotations.get(i));
                     self.check_type(element, element_annotation);
+                }
+            }
+            TypeKind::Struct(shape) => {
+                let field_annotations = annotation.and_then(|a| match a {
+                    Annotation::Struct { fields, .. } => Some(fields),
+                    _ => None,
+                });
+                for (i, field) in shape.fields.iter().enumerate() {
+                    let field_annotation = field_annotations
+                        .and_then(|annotations| annotations.get(i))
+                        .map(|field| &field.annotation);
+                    self.check_type(&field.ty, field_annotation);
                 }
             }
             TypeKind::Compound { args, .. } => {

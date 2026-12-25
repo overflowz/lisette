@@ -1,7 +1,8 @@
 use ecow::EcoString;
 use rustc_hash::FxHashSet;
 use syntax::ast::{
-    Annotation, Binding, Expression, Generic, IdentifierResolution, Pattern, Span, VariantFields,
+    Annotation, Binding, Expression, Generic, IdentifierResolution, Pattern, Span,
+    StructCallResolution, VariantFields,
 };
 use syntax::package_id::PRELUDE_PACKAGE_ID;
 use syntax::resolution::DotAccessResolution;
@@ -114,11 +115,14 @@ impl NameWalker<'_> {
                 name,
                 name_span,
                 field_assignments,
+                resolution,
                 ..
             } => {
-                self.require_name(*name_span, name);
-                for field in field_assignments {
-                    self.require_name(field.name_span, &field.name);
+                if !matches!(resolution, StructCallResolution::AnonymousStruct) {
+                    self.require_name(*name_span, name);
+                    for field in field_assignments {
+                        self.require_name(field.name_span, &field.name);
+                    }
                 }
             }
             Expression::Function {
@@ -240,6 +244,11 @@ impl NameWalker<'_> {
                     self.visit_annotation(element);
                 }
             }
+            Annotation::Struct { fields, .. } => {
+                for field in fields {
+                    self.visit_annotation(&field.annotation);
+                }
+            }
             Annotation::Unknown | Annotation::Opaque { .. } | Annotation::Constant { .. } => {}
         }
     }
@@ -266,6 +275,11 @@ impl NameWalker<'_> {
                 self.require_name(*span, identifier);
                 for field in fields {
                     self.require_name(field.name_span, &field.name);
+                    self.visit_pattern(&field.value);
+                }
+            }
+            Pattern::AnonymousStruct { fields, .. } => {
+                for field in fields {
                     self.visit_pattern(&field.value);
                 }
             }

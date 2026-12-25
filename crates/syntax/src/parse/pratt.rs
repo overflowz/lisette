@@ -586,6 +586,25 @@ fn format_annotation(annotation: &ast::Annotation) -> string::String {
                     .join(", ")
             )
         }
+        ast::Annotation::Struct { fields, .. } => {
+            let fields = fields
+                .iter()
+                .map(|field| {
+                    let visibility = if field.visibility.is_public() {
+                        "pub "
+                    } else {
+                        ""
+                    };
+                    format!(
+                        "{visibility}{}: {}",
+                        field.name,
+                        format_annotation(&field.annotation)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("struct {{ {fields} }}")
+        }
         ast::Annotation::Function {
             params,
             return_type,

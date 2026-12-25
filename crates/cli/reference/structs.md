@@ -16,6 +16,42 @@ struct Point {
 
 Structs and their fields can carry [attributes](/docs/attributes/).
 
+## Anonymous structs
+
+A struct type can be written inline without a name. Its fields are part of the type: two anonymous structs are identical when their fields have the same names, types, visibility, and order.
+
+```lisette
+let p: struct { x: int, y: int } = struct { x: 10, y: 20 }
+
+// The fields and their types are inferred from the values.
+let q = struct { x: 1, label: "first" }
+
+// Field access, updates, spreads, and autofill work like named structs.
+let r = struct { x: p.x + 1, ..p }
+let zeroed: struct { x: int, y: int } = struct { .. }
+
+fn translate(
+  point: struct { x: int, y: int },
+  dx: int,
+  dy: int,
+) -> struct { x: int, y: int } {
+  struct { x: point.x + dx, y: point.y + dy }
+}
+```
+
+Fields can be marked `pub` to export them to Go. Anonymous structs are structural and have no methods or implementations; named structs remain nominal. Anonymous struct types can be used in fields, collections, type aliases, and generic signatures, and their fields can reference enclosing type parameters.
+
+Destructure anonymous structs with `struct { ... }` patterns:
+
+```lisette
+let point: struct { x: int, y: int } = struct { x: 1, y: 2 }
+let struct { x, y } = point
+
+match point {
+  struct { x, y } => x + y,
+}
+```
+
 ## Instantiation
 
 To instantiate a struct, provide all fields by name. To read a field, use dot notation:

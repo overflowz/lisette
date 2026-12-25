@@ -325,6 +325,18 @@ fn substitute_structure(ty: &Type, map: &SubstitutionMap) -> Type {
         TypeKind::Tuple(elements) => {
             Type::tuple(elements.iter().map(|e| substitute(e, map)).collect())
         }
+        TypeKind::Struct(shape) => TypeKind::Struct(StructType {
+            fields: shape
+                .fields
+                .iter()
+                .map(|field| TypeField {
+                    name: field.name.clone(),
+                    exported: field.exported,
+                    ty: substitute(&field.ty, map),
+                })
+                .collect(),
+        })
+        .into(),
         TypeKind::Array { length, element } => TypeKind::Array {
             length: *length,
             element: Box::new(substitute(element, map)),
@@ -582,6 +594,20 @@ impl Type {
         TypeKind::Tuple(elements).into()
     }
 
+    pub fn anonymous_struct(fields: Vec<TypeField>) -> Type {
+        TypeKind::Struct(StructType {
+            fields: fields.into_boxed_slice(),
+        })
+        .into()
+    }
+
+    pub fn as_struct(&self) -> Option<&StructType> {
+        match self.kind() {
+            TypeKind::Struct(shape) => Some(shape),
+            _ => None,
+        }
+    }
+
     pub fn compound(kind: CompoundKind, args: Vec<Type>) -> Type {
         Self::qualified_compound(kind, args, false)
     }
@@ -618,6 +644,10 @@ impl Type {
                 params, writable, ..
             } => *writable || params.iter().any(Type::contains_write_permission),
             TypeKind::Tuple(elements) => elements.iter().any(Type::contains_write_permission),
+            TypeKind::Struct(shape) => shape
+                .fields
+                .iter()
+                .any(|field| field.ty.contains_write_permission()),
             TypeKind::Array { element, .. } => element.contains_write_permission(),
             _ => false,
         }
@@ -686,6 +716,17 @@ impl Type {
             TypeKind::Tuple(elements) => {
                 Type::tuple(elements.iter().map(Type::writable_clone_result).collect())
             }
+            TypeKind::Struct(shape) => Type::anonymous_struct(
+                shape
+                    .fields
+                    .iter()
+                    .map(|field| TypeField {
+                        name: field.name.clone(),
+                        exported: field.exported,
+                        ty: field.ty.writable_clone_result(),
+                    })
+                    .collect(),
+            ),
             _ => self.clone(),
         }
     }
@@ -725,6 +766,7 @@ impl Type {
                 params, writable, ..
             } => *writable || params.iter().any(Type::demotion_changes),
             TypeKind::Tuple(elements) => elements.iter().any(Type::demotion_changes),
+            TypeKind::Struct(shape) => shape.fields.iter().any(|field| field.ty.demotion_changes()),
             TypeKind::Array { element, .. } => element.demotion_changes(),
             TypeKind::Function(f) => f.return_type.demotion_changes(),
             _ => false,
@@ -754,6 +796,17 @@ impl Type {
             TypeKind::Tuple(elements) => {
                 TypeKind::Tuple(elements.iter().map(Type::demoted).collect())
             }
+            TypeKind::Struct(shape) => TypeKind::Struct(StructType {
+                fields: shape
+                    .fields
+                    .iter()
+                    .map(|field| TypeField {
+                        name: field.name.clone(),
+                        exported: field.exported,
+                        ty: field.ty.demoted(),
+                    })
+                    .collect(),
+            }),
             TypeKind::Array { length, element } => TypeKind::Array {
                 length: *length,
                 element: Box::new(element.demoted()),
@@ -885,6 +938,17 @@ impl Type {
                     .kind
             }
             TypeKind::Tuple(elements) => TypeKind::Tuple(elements.iter().map(&mut map).collect()),
+            TypeKind::Struct(shape) => TypeKind::Struct(StructType {
+                fields: shape
+                    .fields
+                    .iter()
+                    .map(|field| TypeField {
+                        name: field.name.clone(),
+                        exported: field.exported,
+                        ty: map(&field.ty),
+                    })
+                    .collect(),
+            }),
             TypeKind::Array { element, length } => TypeKind::Array {
                 element: Box::new(map(element)),
                 length: *length,
@@ -915,6 +979,7 @@ impl Type {
                 TypeChildren::Function(f.params.iter(), Some(f.return_type.as_ref()))
             }
             TypeKind::Tuple(elements) => TypeChildren::Types(elements.iter()),
+            TypeKind::Struct(shape) => TypeChildren::StructFields(shape.fields.iter()),
             TypeKind::Array { element, .. } => TypeChildren::One(Some(element)),
             _ => TypeChildren::One(None),
         }
@@ -1150,6 +1215,7 @@ impl Type {
                 | TypeKind::Compound { .. }
                 | TypeKind::Array { .. }
                 | TypeKind::Tuple(_)
+                | TypeKind::Struct(_)
         )
     }
 
@@ -1241,6 +1307,11 @@ impl Type {
             TypeKind::Tuple(elements) => {
                 for element in elements {
                     element.remove_found_type_names(names);
+                }
+            }
+            TypeKind::Struct(shape) => {
+                for field in &shape.fields {
+                    field.ty.remove_found_type_names(names);
                 }
             }
             TypeKind::Compound { kind, args, .. } => {
@@ -1511,6 +1582,17 @@ impl Type {
                     .map(|e| Self::remove_vars_impl(e, vars))
                     .collect(),
             ),
+            TypeKind::Struct(shape) => Type::anonymous_struct(
+                shape
+                    .fields
+                    .iter()
+                    .map(|field| TypeField {
+                        name: field.name.clone(),
+                        exported: field.exported,
+                        ty: Self::remove_vars_impl(&field.ty, vars),
+                    })
+                    .collect(),
+            ),
             TypeKind::Compound {
                 kind,
                 args,
@@ -1638,6 +1720,39 @@ impl fmt::Debug for Type {
     }
 }
 
+#[derive(Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct StructType {
+    pub fields: Box<[TypeField]>,
+}
+
+impl fmt::Debug for StructType {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Struct")
+            .field("fields", &self.fields)
+            .finish()
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct TypeField {
+    pub name: EcoString,
+    pub exported: bool,
+    pub ty: Type,
+}
+
+impl fmt::Debug for TypeField {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let mut debug = f.debug_struct("TypeField");
+        debug.field("name", &self.name).field("ty", &self.ty);
+        if self.exported {
+            debug.field("exported", &true);
+        }
+        debug.finish()
+    }
+}
+
 #[derive(Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum TypeKind {
@@ -1671,6 +1786,8 @@ pub enum TypeKind {
     Never,
 
     Tuple(Vec<Type>),
+
+    Struct(StructType),
 
     Array {
         length: u64,
@@ -1796,6 +1913,7 @@ impl fmt::Debug for TypeKind {
             TypeKind::Parameter(name) => f.debug_tuple("Parameter").field(name).finish(),
             TypeKind::Never => write!(f, "Never"),
             TypeKind::Tuple(elements) => f.debug_tuple("Tuple").field(elements).finish(),
+            TypeKind::Struct(shape) => f.debug_tuple("Struct").field(shape).finish(),
             TypeKind::Array { length, element } => f
                 .debug_struct("Array")
                 .field("length", length)
@@ -1846,6 +1964,7 @@ impl PartialEq for TypeKind {
             | (TypeKind::ReceiverPlaceholder, TypeKind::ReceiverPlaceholder) => true,
             (TypeKind::Parameter(name1), TypeKind::Parameter(name2)) => name1 == name2,
             (TypeKind::Tuple(elems1), TypeKind::Tuple(elems2)) => elems1 == elems2,
+            (TypeKind::Struct(left), TypeKind::Struct(right)) => left == right,
             (
                 TypeKind::Array {
                     length: length1,
@@ -1917,6 +2036,7 @@ impl Hash for TypeKind {
             TypeKind::Var { id, .. } => id.hash(state),
             TypeKind::Parameter(name) => name.hash(state),
             TypeKind::Tuple(elements) => elements.hash(state),
+            TypeKind::Struct(shape) => shape.hash(state),
             TypeKind::Array { length, element } => {
                 length.hash(state);
                 element.hash(state);
@@ -1959,6 +2079,7 @@ pub fn scaled_imaginary(
 #[derive(Clone)]
 pub enum TypeChildren<'a> {
     Types(slice::Iter<'a, Type>),
+    StructFields(slice::Iter<'a, TypeField>),
     Function(slice::Iter<'a, FunctionParameter>, Option<&'a Type>),
     One(Option<&'a Type>),
 }
@@ -1969,6 +2090,7 @@ impl<'a> Iterator for TypeChildren<'a> {
     fn next(&mut self) -> Option<&'a Type> {
         match self {
             TypeChildren::Types(types) => types.next(),
+            TypeChildren::StructFields(fields) => fields.next().map(|field| &field.ty),
             TypeChildren::Function(params, return_type) => params
                 .next()
                 .map(|param| &param.ty)
@@ -1987,6 +2109,7 @@ impl ExactSizeIterator for TypeChildren<'_> {
     fn len(&self) -> usize {
         match self {
             TypeChildren::Types(types) => types.len(),
+            TypeChildren::StructFields(fields) => fields.len(),
             TypeChildren::Function(params, return_type) => {
                 params.len() + usize::from(return_type.is_some())
             }
@@ -1999,6 +2122,7 @@ impl DoubleEndedIterator for TypeChildren<'_> {
     fn next_back(&mut self) -> Option<Self::Item> {
         match self {
             TypeChildren::Types(types) => types.next_back(),
+            TypeChildren::StructFields(fields) => fields.next_back().map(|field| &field.ty),
             TypeChildren::Function(params, return_type) => return_type
                 .take()
                 .or_else(|| params.next_back().map(|param| &param.ty)),
@@ -2252,6 +2376,10 @@ pub fn parameter_grants_write(ty: &Type) -> bool {
             params, writable, ..
         } => *writable || params.iter().any(parameter_grants_write),
         TypeKind::Tuple(elements) => elements.iter().any(parameter_grants_write),
+        TypeKind::Struct(shape) => shape
+            .fields
+            .iter()
+            .any(|field| parameter_grants_write(&field.ty)),
         TypeKind::Array { element, .. } => parameter_grants_write(element),
         _ => false,
     }

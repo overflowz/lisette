@@ -1,6 +1,17 @@
 use crate::assert_format_snapshot;
 
 #[test]
+fn anonymous_struct_annotation_literal_and_pattern() {
+    assert_format_snapshot!(
+        r#"fn test() {
+  let p: struct { pub x: int, y: string } = struct { x: 1, y: "a" }
+  let q = struct { x: p.x, ..p }
+  match q { struct { x, y } => x }
+}"#
+    );
+}
+
+#[test]
 fn assignment_simple() {
     assert_format_snapshot!("fn test() { x = 42 }");
 }

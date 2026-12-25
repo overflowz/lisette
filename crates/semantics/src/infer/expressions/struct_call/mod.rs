@@ -21,6 +21,7 @@ use crate::infer::core::context::InferCtx;
 use crate::infer::expressions::permission::{ConstructionGrant, MissingFieldSource};
 use crate::infer::expressions::qualified_path::{Construction, ConstructorShape};
 
+mod anonymous;
 mod fields;
 mod variants;
 
@@ -82,6 +83,16 @@ impl InferCtx<'_> {
         expression: Expression,
         expected_ty: &Type,
     ) -> Expression {
+        if matches!(
+            expression,
+            Expression::StructCall {
+                resolution: StructCallResolution::AnonymousStruct,
+                ..
+            }
+        ) {
+            return self.infer_anonymous_struct_call(expression, expected_ty);
+        }
+
         let Expression::StructCall {
             name,
             name_span,
@@ -476,19 +487,31 @@ impl InferCtx<'_> {
         struct_call_ty: Type,
         span: Span,
     ) -> Type {
-        self.mark_writable_initializer_uses(
-            struct_fields
-                .iter()
-                .filter(|f| f.ty.demotion_changes())
-                .map(|f| &f.name),
-            assignments,
-        );
-
-        let grant = self.construction_grant(
+        self.grant_struct_fields_construction(
             struct_fields.iter().map(|f| (&f.name, &f.ty)),
             assignments,
             spread,
-        );
+            struct_call_ty,
+            span,
+        )
+    }
+
+    pub(super) fn grant_struct_fields_construction<'f>(
+        &mut self,
+        fields: impl Iterator<Item = (&'f EcoString, &'f Type)> + Clone,
+        assignments: &[StructFieldAssignment],
+        spread: &StructSpread,
+        struct_call_ty: Type,
+        span: Span,
+    ) -> Type {
+        let mutable_fields: Vec<&EcoString> = fields
+            .clone()
+            .filter(|(_, ty)| ty.demotion_changes())
+            .map(|(name, _)| name)
+            .collect();
+        self.mark_writable_initializer_uses(mutable_fields.into_iter(), assignments);
+
+        let grant = self.construction_grant(fields, assignments, spread);
         if self.apply_construction_grant(span, grant) {
             struct_call_ty.make_writable()
         } else {
@@ -565,7 +588,11 @@ impl InferCtx<'_> {
         );
     }
 
-    fn infer_struct_spread(&mut self, spread: StructSpread, target_ty: &Type) -> StructSpread {
+    pub(super) fn infer_struct_spread(
+        &mut self,
+        spread: StructSpread,
+        target_ty: &Type,
+    ) -> StructSpread {
         match spread {
             StructSpread::None => StructSpread::None,
             StructSpread::From(s) => {

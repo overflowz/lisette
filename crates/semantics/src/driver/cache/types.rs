@@ -178,6 +178,14 @@ fn remap_annotation(annotation: &mut Annotation, remap: &mut impl FnMut(&mut Spa
                 remap_annotation(element, remap);
             }
         }
+        Annotation::Struct { fields, span } => {
+            remap(span);
+            for field in fields {
+                remap(&mut field.span);
+                remap(&mut field.name_span);
+                remap_annotation(&mut field.annotation, remap);
+            }
+        }
         Annotation::Opaque { span } | Annotation::Constant { span, .. } => remap(span),
         Annotation::Unknown => {}
     }

@@ -194,6 +194,10 @@ fn normalize_value_pattern(
             ..
         } => normalize_record_pattern(fields, ty, resolution, unions, ctx, cache),
 
+        Pattern::AnonymousStruct { fields, ty, .. } => {
+            normalize_anonymous_struct_pattern(fields, ty, unions, ctx, cache)
+        }
+
         Pattern::Slice {
             prefix,
             rest,
@@ -325,6 +329,40 @@ fn normalize_enum_variant_pattern(
                 args: patterns,
             }
         }
+    }
+}
+
+fn normalize_anonymous_struct_pattern(
+    fields: &[StructFieldPattern],
+    ty: &Type,
+    unions: &mut UnionTable,
+    ctx: &ValueContext,
+    cache: &mut InhabitanceCache,
+) -> NormalizedPattern {
+    let shape = match ty.strip_refs().kind() {
+        TypeKind::Struct(shape) => shape.clone(),
+        _ => return Wildcard,
+    };
+    let type_name: TypeName = ty.to_string().into();
+    let patterns: Vec<NormalizedPattern> = shape
+        .fields
+        .iter()
+        .map(|field| {
+            field_pattern_or_wildcard(fields, &field.name, field.ty.clone(), unions, ctx, cache)
+        })
+        .collect();
+
+    insert_union_if_absent(unions, &type_name, || {
+        vec![Constructor {
+            tag_id: type_name.as_str().into(),
+            arity: shape.fields.len(),
+        }]
+    });
+
+    NormalizedPattern::Constructor {
+        type_name: type_name.clone(),
+        tag: type_name.as_str().into(),
+        args: patterns,
     }
 }
 

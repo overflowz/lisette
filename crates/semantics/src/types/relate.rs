@@ -119,6 +119,14 @@ pub(crate) fn identical(store: &Store, left: &Type, right: &Type) -> bool {
                 && identical(store, &left.return_type, &right.return_type)
         }
         (TypeKind::Tuple(left), TypeKind::Tuple(right)) => all_identical(left, right),
+        (TypeKind::Struct(left), TypeKind::Struct(right)) => {
+            left.fields.len() == right.fields.len()
+                && left.fields.iter().zip(&right.fields).all(|(left, right)| {
+                    left.name == right.name
+                        && left.exported == right.exported
+                        && identical(store, &left.ty, &right.ty)
+                })
+        }
         (
             TypeKind::Array {
                 length: left_length,

@@ -9,8 +9,8 @@ use syntax::ast::{Annotation, Span, VariantFields};
 use syntax::program::{AliasKind, DefinitionBody};
 use syntax::stringify::annotation_to_string;
 use syntax::types::{
-    CompoundKind, ErrorReported, FunctionParameter, SELF_TYPE_NAME, Type, TypeKind, TypeScheme,
-    build_named_substitution_map, substitute,
+    CompoundKind, ErrorReported, FunctionParameter, SELF_TYPE_NAME, Type, TypeField, TypeKind,
+    TypeScheme, build_named_substitution_map, substitute,
 };
 
 use crate::model::store::Store;
@@ -310,6 +310,17 @@ impl Declarer<'_> {
                     .collect();
                 Type::tuple(element_types)
             }
+
+            Annotation::Struct { fields, .. } => Type::anonymous_struct(
+                fields
+                    .iter()
+                    .map(|field| TypeField {
+                        name: field.name.clone(),
+                        exported: field.visibility.is_public(),
+                        ty: self.convert_with_mode(store, &field.annotation, span, mode.nested()),
+                    })
+                    .collect(),
+            ),
 
             Annotation::Constant {
                 span: const_span, ..

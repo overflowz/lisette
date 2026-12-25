@@ -61,6 +61,13 @@ pub(crate) fn is_inhabited(ty: &Type, store: &Store, cache: &mut InhabitanceCach
         return elements.iter().all(|e| is_inhabited(e, store, cache));
     }
 
+    if let TypeKind::Struct(shape) = ty.kind() {
+        return shape
+            .fields
+            .iter()
+            .all(|field| is_inhabited(&field.ty, store, cache));
+    }
+
     if let Some(inhabited) = cache.lookup(ty) {
         return inhabited;
     }

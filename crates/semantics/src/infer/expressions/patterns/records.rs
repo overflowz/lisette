@@ -75,11 +75,14 @@ impl<'a> InferCtx<'a> {
         kind: BindingKind,
         mut field_type: impl FnMut(&mut Self, &StructFieldPattern) -> Option<Type>,
     ) -> Vec<StructFieldPattern> {
-        let Pattern::Struct {
-            fields, rest, span, ..
-        } = pattern
-        else {
-            unreachable!("record field inference requires a record pattern");
+        let (fields, rest, span) = match pattern {
+            Pattern::Struct {
+                fields, rest, span, ..
+            }
+            | Pattern::AnonymousStruct {
+                fields, rest, span, ..
+            } => (fields, *rest, *span),
+            _ => unreachable!("record field inference requires a record pattern"),
         };
         let inferred = fields
             .iter()
@@ -88,7 +91,7 @@ impl<'a> InferCtx<'a> {
                     Type::error(self.sink.report(infer::member_not_found(
                         owner_ty,
                         &field.name,
-                        *span,
+                        span,
                         Some(available),
                         None,
                         false,
@@ -119,10 +122,83 @@ impl<'a> InferCtx<'a> {
                 .collect();
             if !missing.is_empty() {
                 self.sink
-                    .push(infer::pattern_missing_fields(&missing, *span));
+                    .push(infer::pattern_missing_fields(&missing, span));
             }
         }
         inferred
+    }
+
+    pub(super) fn infer_anonymous_struct_pattern(
+        &mut self,
+        pattern: Pattern,
+        expected_ty: Type,
+        kind: BindingKind,
+    ) -> Pattern {
+        let Pattern::AnonymousStruct {
+            fields, rest, span, ..
+        } = &pattern
+        else {
+            unreachable!("infer_anonymous_struct_pattern called with non-AnonymousStruct pattern");
+        };
+        let rest = *rest;
+        let span = *span;
+        let resolved = expected_ty.resolve_in(&self.env);
+        if resolved.is_unknown() {
+            for field in fields.clone() {
+                let is_shorthand = field.is_shorthand();
+                self.infer_pattern_inner(field.value, resolved.clone(), kind, is_shorthand);
+            }
+            return self.reject_pattern(span);
+        }
+        let shape = match resolved.kind() {
+            TypeKind::Struct(shape) => shape.clone(),
+            _ => {
+                let reported = self
+                    .sink
+                    .report(infer::anonymous_struct_pattern_requires_type(span));
+                for field in fields {
+                    let is_shorthand = field.is_shorthand();
+                    self.infer_pattern_inner(
+                        field.value.clone(),
+                        Type::error(reported),
+                        kind,
+                        is_shorthand,
+                    );
+                }
+                return self.reject_pattern(span);
+            }
+        };
+        let available: Vec<String> = shape
+            .fields
+            .iter()
+            .map(|field| field.name.to_string())
+            .collect();
+        let struct_ty = resolved;
+        let new_fields = self.infer_record_pattern_fields(
+            &pattern,
+            &available,
+            &struct_ty,
+            kind,
+            |this, field| {
+                let declared = shape
+                    .fields
+                    .iter()
+                    .find(|declared| declared.name == field.name)?;
+                let field_ty = declared.ty.resolve_in(&this.env);
+                this.record_field_selection(
+                    FieldKey::Pattern(field.name_span),
+                    &field_ty,
+                    &struct_ty,
+                );
+                Some(field_ty)
+            },
+        );
+        Pattern::AnonymousStruct {
+            fields: new_fields,
+            rest,
+            ty: struct_ty,
+            span,
+        }
     }
 
     fn check_private_pattern_field(

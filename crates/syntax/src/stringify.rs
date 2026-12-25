@@ -6,7 +6,7 @@ use crate::package_id::go_import_default_name;
 use crate::package_id::is_internal_package_id;
 use crate::package_id::{is_go_import, strip_go_prefix};
 use crate::types::SimpleKind;
-use crate::types::{Symbol, Type, TypeKind};
+use crate::types::{StructType, Symbol, Type, TypeField, TypeKind};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Qualifier {
@@ -118,6 +118,8 @@ impl Type {
                 format!("({})", formatted)
             }
 
+            TypeKind::Struct(shape) => stringify_struct(shape, qualifier),
+
             TypeKind::Array { length, element } => {
                 format!("Array<{}, {}>", element.stringify_as(qualifier), length)
             }
@@ -156,6 +158,25 @@ impl Type {
             }
         }
     }
+}
+
+fn stringify_struct(shape: &StructType, qualifier: Qualifier) -> String {
+    let fields = shape
+        .fields
+        .iter()
+        .map(|field| stringify_type_field(field, qualifier))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("struct {{ {fields} }}")
+}
+
+fn stringify_type_field(field: &TypeField, qualifier: Qualifier) -> String {
+    let visibility = if field.exported { "pub " } else { "" };
+    format!(
+        "{visibility}{}: {}",
+        field.name,
+        field.ty.stringify_as(qualifier)
+    )
 }
 
 fn builtin_nominal_text(leaf: &str, args_formatted: &str) -> Option<String> {
@@ -271,6 +292,25 @@ pub fn annotation_to_string(annotation: &Annotation) -> String {
                 .collect::<Vec<_>>()
                 .join(", ");
             format!("({})", inner)
+        }
+        Annotation::Struct { fields, .. } => {
+            let fields = fields
+                .iter()
+                .map(|field| {
+                    let visibility = if field.visibility.is_public() {
+                        "pub "
+                    } else {
+                        ""
+                    };
+                    format!(
+                        "{visibility}{}: {}",
+                        field.name,
+                        annotation_to_string(&field.annotation)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("struct {{ {fields} }}")
         }
         Annotation::Constant { value, text, .. } => {
             text.clone().unwrap_or_else(|| value.to_string())

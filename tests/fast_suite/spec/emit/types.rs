@@ -9051,3 +9051,92 @@ struct Record {
 "#;
     assert_emit_snapshot!(input);
 }
+
+#[test]
+fn anonymous_struct_annotation_literal_and_field_access_emit_structurally() {
+    let input = r#"
+pub fn origin() -> struct { pub x: int, pub y: int } {
+  struct { x: 0, y: 0 }
+}
+
+fn translate(p: struct { x: int, y: int }, dx: int, dy: int) -> struct { x: int, y: int } {
+  struct { x: p.x + dx, y: p.y + dy }
+}
+
+fn sum(p: struct { x: int, y: int }) -> int {
+  match p {
+    struct { x, y } => x + y,
+  }
+}
+
+fn main() {
+  let mut p = struct { x: 1, y: 2 }
+  p.x = 5
+  let q = translate(p, 3, 4)
+  let moved = struct { x: q.x + 1, ..q }
+  let struct { x, y } = q
+  let origin = origin()
+  let _ = moved
+  let _ = origin
+  let _ = x + y
+  let _ = sum(q)
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn anonymous_structs_nest_in_containers_generics_and_aliases() {
+    let input = r#"
+type Point = struct { x: int, y: int }
+
+fn first<T>(item: struct { value: T, label: string }) -> T {
+  item.value
+}
+
+fn main() {
+  let point: Point = struct { x: 1, y: 2 }
+  let nested: struct { origin: Point, size: struct { w: int, h: int } } =
+    struct { origin: point, size: struct { w: 30, h: 40 } }
+  let points: Slice<struct { x: int, y: int }> = [point, struct { x: 3, y: 4 }]
+  let empty: struct { x: int, y: int } = struct { .. }
+  let filled: struct { items: Map<string, int>, count: int } = struct { count: 2, .. }
+  let value: int = first(struct { value: 7, label: "seven" })
+  let _ = nested.origin.x + nested.size.w + points[0].x + value + empty.y
+  let _ = filled.items
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn empty_anonymous_struct_is_supported() {
+    let input = r#"
+fn make() -> struct {} {
+  struct {}
+}
+
+fn main() {
+  let empty: struct {} = struct {}
+  let _ = empty
+  let _ = make()
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn go_anonymous_struct_typedef_matches_inline_struct_type() {
+    let typedef = r#"
+pub fn Bounds() -> struct { pub min_x: int, pub max_x: int }
+"#;
+    let input = r#"
+import geo "go:example.com/geo"
+
+fn span() -> int {
+  let bounds: struct { pub min_x: int, pub max_x: int } = geo.Bounds()
+  bounds.max_x - bounds.min_x
+}
+"#;
+    assert_emit_snapshot_with_go_typedefs!(input, &[("go:example.com/geo", typedef)]);
+}

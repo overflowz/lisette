@@ -534,6 +534,7 @@ impl EmitFacts<'_> {
             | TypeKind::Parameter(_)
             | TypeKind::Never
             | TypeKind::Tuple(_)
+            | TypeKind::Struct(_)
             | TypeKind::Error(_)
             | TypeKind::ReceiverPlaceholder => GoTypeKind::Value,
         }
@@ -733,7 +734,7 @@ impl EmitFacts<'_> {
                     .map(|(index, element)| nested(element, tuple_hint(declaration, index)))
                     .collect(),
             },
-            TypeKind::Error(_) => ValueLayout::Plain(ty),
+            TypeKind::Struct(_) | TypeKind::Error(_) => ValueLayout::Plain(ty),
             TypeKind::Uninferred | TypeKind::ReceiverPlaceholder => {
                 panic!("internal error: {ty:?} has no value layout")
             }

@@ -26,23 +26,35 @@ impl InferCtx<'_> {
         declared_ty: &Type,
         instance: &Type,
     ) {
-        let TypeKind::Nominal { id, params, .. } = (instance.strip_refs()).into_kind() else {
-            return;
-        };
-        let generics = self
-            .store
-            .get_definition(&id)
-            .and_then(|definition| definition.body.generics())
-            .unwrap_or_default();
-        let substitutions = build_substitution_map(generics, &params);
-        self.facts.add_field_selection(
-            key,
-            FieldSelection {
-                owner: id,
-                declared_ty: declared_ty.clone(),
-                substitutions,
-            },
-        );
+        match (instance.strip_refs()).into_kind() {
+            TypeKind::Nominal { id, params, .. } => {
+                let generics = self
+                    .store
+                    .get_definition(&id)
+                    .and_then(|definition| definition.body.generics())
+                    .unwrap_or_default();
+                let substitutions = build_substitution_map(generics, &params);
+                self.facts.add_field_selection(
+                    key,
+                    FieldSelection {
+                        owner: id,
+                        declared_ty: declared_ty.clone(),
+                        substitutions,
+                    },
+                );
+            }
+            TypeKind::Struct(_) => {
+                self.facts.add_field_selection(
+                    key,
+                    FieldSelection {
+                        owner: Symbol::from_raw(""),
+                        declared_ty: declared_ty.clone(),
+                        substitutions: SubstitutionMap::default(),
+                    },
+                );
+            }
+            _ => {}
+        }
     }
 
     pub(crate) fn record_positional_fields(&mut self, call: ExpressionId, instance: &Type) {

@@ -5,7 +5,7 @@ use diagnostics::infer;
 use syntax::ast::Span;
 use syntax::constant::evaluation::ConstantSource;
 use syntax::package_id::is_go_import;
-use syntax::types::{Bound, ErrorReported, Type, TypeKind};
+use syntax::types::{Bound, ErrorReported, StructType, Type, TypeKind};
 
 use crate::infer::core::context::InferCtx;
 use crate::infer::core::position::Position;
@@ -220,6 +220,10 @@ impl InferCtx<'_> {
                 self.unify_pairs(elems1.iter().zip(elems2.iter()), span)
             }
 
+            (TypeKind::Struct(left), TypeKind::Struct(right)) => {
+                self.unify_structs(left, right, span)
+            }
+
             (
                 TypeKind::Array {
                     length: length1,
@@ -270,6 +274,25 @@ impl InferCtx<'_> {
 
             _ => Err(UnifyError::TypeMismatch),
         }
+    }
+
+    fn unify_structs(
+        &mut self,
+        left: &StructType,
+        right: &StructType,
+        span: &Span,
+    ) -> Result<(), UnifyError> {
+        if left.fields.len() != right.fields.len() {
+            return Err(UnifyError::ArityMismatch);
+        }
+        let (left, right) = (left.clone(), right.clone());
+        for (left_field, right_field) in left.fields.iter().zip(right.fields.iter()) {
+            if left_field.name != right_field.name || left_field.exported != right_field.exported {
+                return Err(UnifyError::TypeMismatch);
+            }
+            self.try_unify(&left_field.ty, &right_field.ty, span)?;
+        }
+        Ok(())
     }
 
     fn unify_compound_args(

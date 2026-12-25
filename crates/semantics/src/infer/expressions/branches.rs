@@ -190,6 +190,7 @@ impl InferCtx<'_> {
             TypeKind::Nominal { .. }
             | TypeKind::Parameter(_)
             | TypeKind::Tuple(_)
+            | TypeKind::Struct(_)
             | TypeKind::Array { .. }
             | TypeKind::Never
             | TypeKind::Error(_)

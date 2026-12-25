@@ -85,6 +85,10 @@ impl<'source> Parser<'source> {
     fn parse_pattern_inner(&mut self) -> Pattern {
         let start = self.current_token();
 
+        if self.is(Struct) && self.stream.peek_ahead(1).kind == LeftCurlyBrace {
+            return self.parse_anonymous_struct_pattern();
+        }
+
         if self.current_token().kind.is_keyword() {
             let keyword = self.current_token().text.to_string();
             let span = self.span_from_token(start);
@@ -524,13 +528,38 @@ impl<'source> Parser<'source> {
     }
 
     fn parse_struct_pattern(&mut self, name: string::String, start: Token<'source>) -> Pattern {
+        let (fields, rest) = self.parse_struct_pattern_fields();
+
+        Pattern::Struct {
+            identifier: name.into(),
+            fields,
+            rest,
+            resolution: RecordPatternResolution::Unresolved,
+            ty: Type::uninferred(),
+            span: self.span_from_offset(start.byte_offset),
+        }
+    }
+
+    fn parse_anonymous_struct_pattern(&mut self) -> Pattern {
+        let start = self.current_token();
+        self.next(); // `struct`
+        let (fields, rest) = self.parse_struct_pattern_fields();
+        Pattern::AnonymousStruct {
+            fields,
+            rest,
+            ty: Type::uninferred(),
+            span: self.span_from_offset(start.byte_offset),
+        }
+    }
+
+    fn parse_struct_pattern_fields(&mut self) -> (Vec<StructFieldPattern>, bool) {
         self.ensure(LeftCurlyBrace);
 
         let mut fields = Vec::new();
         let mut seen_fields: FxHashMap<EcoString, Span> = FxHashMap::default();
         let mut rest = false;
 
-        while self.is_not(RightCurlyBrace) {
+        while self.is_not(RightCurlyBrace) && !self.at_eof() {
             if self.parse_record_rest("struct") {
                 rest = true;
                 self.reject_fields_after_struct_rest();
@@ -573,15 +602,7 @@ impl<'source> Parser<'source> {
         }
 
         self.ensure(RightCurlyBrace);
-
-        Pattern::Struct {
-            identifier: name.into(),
-            fields,
-            rest,
-            resolution: RecordPatternResolution::Unresolved,
-            ty: Type::uninferred(),
-            span: self.span_from_offset(start.byte_offset),
-        }
+        (fields, rest)
     }
 
     fn parse_enum_variant_pattern(
@@ -779,7 +800,9 @@ impl<'source> Parser<'source> {
                 Some(kind) => !kind.accepts_write_qualifier(),
                 None => SimpleKind::from_name(name).is_some() || name == "Array",
             },
-            Some(Annotation::Tuple { .. } | Annotation::Function { .. }) => true,
+            Some(
+                Annotation::Tuple { .. } | Annotation::Struct { .. } | Annotation::Function { .. },
+            ) => true,
             _ => false,
         };
 
@@ -918,6 +941,9 @@ impl<'source> Parser<'source> {
     }
 
     pub(crate) fn can_start_pattern(&self) -> bool {
+        if self.is(Struct) && self.stream.peek_ahead(1).kind == LeftCurlyBrace {
+            return true;
+        }
         matches!(
             self.current_token().kind,
             Integer

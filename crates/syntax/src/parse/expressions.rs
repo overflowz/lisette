@@ -63,6 +63,9 @@ impl<'source> Parser<'source> {
             Function => self.parse_function(None, vec![], ParamMode::Strict),
             Match => self.parse_match(),
             If => self.parse_if(),
+            Struct if self.stream.peek_ahead(1).kind == LeftCurlyBrace => {
+                self.parse_anonymous_struct_literal()
+            }
             Pipe | PipeDouble => self.parse_lambda(),
             Task => self.parse_task(),
             Defer => self.parse_defer(),
@@ -386,12 +389,44 @@ impl<'source> Parser<'source> {
         let start_offset = name_span.byte_offset;
 
         self.ensure(LeftCurlyBrace);
+        let (field_assignments, spread) = self.parse_struct_call_fields();
 
+        Expression::StructCall {
+            id: self.next_expression_id(),
+            ty: Type::uninferred(),
+            name,
+            name_span,
+            field_assignments,
+            spread,
+            resolution: StructCallResolution::Unresolved,
+            span: self.span_from_offset(start_offset),
+        }
+    }
+
+    fn parse_anonymous_struct_literal(&mut self) -> Expression {
+        let start = self.current_token();
+        self.next(); // `struct`
+        self.ensure(LeftCurlyBrace);
+        let (field_assignments, spread) = self.parse_struct_call_fields();
+
+        Expression::StructCall {
+            id: self.next_expression_id(),
+            ty: Type::uninferred(),
+            name: "struct".into(),
+            name_span: self.span_from_token(start),
+            field_assignments,
+            spread,
+            resolution: StructCallResolution::AnonymousStruct,
+            span: self.span_from_offset(start.byte_offset),
+        }
+    }
+
+    fn parse_struct_call_fields(&mut self) -> (Vec<StructFieldAssignment>, StructSpread) {
         let mut field_assignments = vec![];
         let mut spread = StructSpread::None;
         let mut seen_fields: FxHashMap<EcoString, Span> = FxHashMap::default();
 
-        while self.is_not(RightCurlyBrace) {
+        while self.is_not(RightCurlyBrace) && !self.at_eof() {
             if self.is(DotDot) && spread.is_some() {
                 self.track_coded_error(
                     "Misplaced spread",
@@ -412,6 +447,12 @@ impl<'source> Parser<'source> {
             if spread.is_some() {
                 self.track_coded_error("Misplaced spread", "misplaced_spread", "field after spread", "Move explicit fields before the spread. The `..spread` must be the last element in a struct expression.");
                 break;
+            }
+
+            if self.is_not(Identifier) {
+                self.track_error("expected field name", "Field names must be identifiers.");
+                self.next();
+                continue;
             }
 
             let field_name_token = self.current_token();
@@ -444,17 +485,7 @@ impl<'source> Parser<'source> {
         }
 
         self.ensure(RightCurlyBrace);
-
-        Expression::StructCall {
-            id: self.next_expression_id(),
-            ty: Type::uninferred(),
-            name,
-            name_span,
-            field_assignments,
-            spread,
-            resolution: StructCallResolution::Unresolved,
-            span: self.span_from_offset(start_offset),
-        }
+        (field_assignments, spread)
     }
 
     pub(crate) fn parse_index_expression(&mut self, expression: Expression) -> Expression {

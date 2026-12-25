@@ -955,6 +955,39 @@ fn test(c: Container) -> int {
 }
 
 #[test]
+fn anonymous_struct_pattern_irrefutable() {
+    let input = r#"
+fn test(p: struct { x: int, y: string }) -> int {
+  match p { struct { x, y } => x }
+}
+"#;
+    infer(input).assert_no_errors();
+}
+
+#[test]
+fn anonymous_struct_pattern_field_exhaustiveness() {
+    let input = r#"
+fn test(p: struct { enabled: bool }) -> int {
+  match p {
+    struct { enabled: true } => 1,
+    struct { enabled: false } => 0,
+  }
+}
+"#;
+    infer(input).assert_no_errors();
+}
+
+#[test]
+fn anonymous_struct_pattern_non_exhaustive_field() {
+    let input = r#"
+fn test(p: struct { enabled: bool }) -> int {
+  match p { struct { enabled: true } => 1 }
+}
+"#;
+    infer(input).assert_exhaustiveness_error();
+}
+
+#[test]
 fn generic_enum_different_instantiations_in_tuple() {
     let input = r#"
 enum Void {}

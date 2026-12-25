@@ -13,7 +13,7 @@ use syntax::package_id::{PRELUDE_PACKAGE_ID, strip_prelude_prefix};
 use syntax::program::{DefinitionBody, method_lookup_key};
 use syntax::resolution::ARRAY_CONSTRUCTORS;
 use syntax::resolution::{NativeTypeKind, resolved_definition_name};
-use syntax::types::{CompoundKind, Type, TypeKind};
+use syntax::types::{CompoundKind, StructType, Type, TypeKind};
 use syntax::types::{SELF_PARAMETER_NAME, SELF_TYPE_NAME};
 
 use crate::features::definition::get_root_expression;
@@ -30,6 +30,7 @@ mod members;
 
 use members::{
     detect_struct_literal_field_context, get_instance_completions, get_struct_literal_completions,
+    structural_completions, structural_literal_completions,
 };
 
 pub(crate) use attribute_names::attribute_completions;
@@ -129,6 +130,17 @@ pub(crate) fn resolve_variable_type(
 pub(crate) enum DotContext {
     Instance(String),
     TypeLevel(String),
+    Structural(StructType),
+}
+
+fn dot_context_for_type(ty: &Type) -> Option<DotContext> {
+    if let Some(type_id) = type_name(ty) {
+        return Some(DotContext::Instance(type_id));
+    }
+    ty.strip_refs()
+        .as_struct()
+        .cloned()
+        .map(DotContext::Structural)
 }
 
 pub(crate) fn detect_dot_context(
@@ -158,7 +170,7 @@ pub(crate) fn detect_dot_context(
             } if !matches!(resolution, IdentifierResolution::Binding(_))
         ) {
             let ty = expression.get_type();
-            return type_name(&ty).map(DotContext::Instance);
+            return dot_context_for_type(&ty);
         }
         return None;
     }
@@ -176,11 +188,7 @@ pub(crate) fn detect_dot_context(
     }
 
     let ty = expression.get_type();
-    if let Some(type_id) = type_name(&ty) {
-        return Some(DotContext::Instance(type_id));
-    }
-
-    None
+    dot_context_for_type(&ty)
 }
 
 pub(crate) fn get_type_completions(
@@ -310,6 +318,7 @@ pub(crate) fn dot_context_completions(
         DotContext::TypeLevel(type_id) => {
             get_type_completions(&type_id, snapshot, &file.package_id)
         }
+        DotContext::Structural(shape) => structural_completions(&shape),
     })
 }
 
@@ -364,6 +373,9 @@ pub(crate) fn struct_literal_field_completions(
     snapshot: &AnalysisSnapshot,
 ) -> Option<Vec<CompletionItem>> {
     let (resolution, ty, assigned) = detect_struct_literal_field_context(file, offset)?;
+    if let Some(shape) = ty.strip_refs().as_struct() {
+        return Some(structural_literal_completions(shape, assigned, offset));
+    }
     let type_id = type_name(ty)?;
     let same_package = id_is_in_package(&type_id, &file.package_id);
     Some(get_struct_literal_completions(

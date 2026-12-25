@@ -36,7 +36,7 @@ struct EnumVariantPattern<'a> {
 #[derive(Clone, Copy)]
 struct StructPattern<'a> {
     fields: &'a [StructFieldPattern],
-    resolution: &'a RecordPatternResolution,
+    resolution: Option<&'a RecordPatternResolution>,
     ty: &'a Type,
 }
 
@@ -58,8 +58,8 @@ pub(super) struct Narrowed {
     ty: Type,
 }
 
-fn detect_enum_info(resolution: &RecordPatternResolution) -> Option<(Symbol, String)> {
-    match resolution {
+fn detect_enum_info(resolution: Option<&RecordPatternResolution>) -> Option<(Symbol, String)> {
+    match resolution? {
         RecordPatternResolution::EnumVariant {
             enum_name,
             variant_name,
@@ -133,7 +133,17 @@ impl Planner<'_> {
                 collector.requires_materialized_subject = true;
                 let pattern = StructPattern {
                     fields,
-                    resolution,
+                    resolution: Some(resolution),
+                    ty,
+                };
+                self.collect_struct_checks(place, pattern, collector)
+            }
+
+            Pattern::AnonymousStruct { fields, ty, .. } => {
+                collector.requires_materialized_subject = true;
+                let pattern = StructPattern {
+                    fields,
+                    resolution: None,
                     ty,
                 };
                 self.collect_struct_checks(place, pattern, collector)

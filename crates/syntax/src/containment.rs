@@ -164,6 +164,10 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
             TypeKind::Tuple(elements) => elements
                 .iter()
                 .any(|e| self.type_contains(e, target_id, visited, wrap_checking)),
+            TypeKind::Struct(shape) => shape
+                .fields
+                .iter()
+                .any(|field| self.type_contains(&field.ty, target_id, visited, wrap_checking)),
             TypeKind::Array { element, .. } => {
                 self.type_contains(element, target_id, visited, wrap_checking)
             }
@@ -344,6 +348,9 @@ impl<'d, F: Fn(&str) -> Option<&'d Definition>> ContainmentWalk<'_, F> {
             TypeKind::Tuple(elements) => elements
                 .iter()
                 .any(|e| self.parameter_stored_inline(e, parameter, checking, wrap_checking)),
+            TypeKind::Struct(shape) => shape.fields.iter().any(|field| {
+                self.parameter_stored_inline(&field.ty, parameter, checking, wrap_checking)
+            }),
             TypeKind::Array { element, .. } => {
                 self.parameter_stored_inline(element, parameter, checking, wrap_checking)
             }

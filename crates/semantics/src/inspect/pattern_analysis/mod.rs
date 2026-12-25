@@ -588,7 +588,7 @@ fn has_rejected_pattern(pattern: &Pattern, pattern_error_spans: &FxHashSet<Span>
         } => patterns
             .iter()
             .any(|pattern| has_rejected_pattern(pattern, pattern_error_spans)),
-        Pattern::Struct { fields, .. } => fields
+        Pattern::Struct { fields, .. } | Pattern::AnonymousStruct { fields, .. } => fields
             .iter()
             .any(|field| has_rejected_pattern(&field.value, pattern_error_spans)),
         Pattern::AsBinding { pattern, .. } => has_rejected_pattern(pattern, pattern_error_spans),
@@ -699,6 +699,27 @@ fn type_pattern_on_interface(pattern: &Pattern, witness: &str) -> Option<(String
                 format!("{{ {} }}", parts.join(", "))
             };
             (identifier.to_string(), format!("{} {}", identifier, body))
+        }
+        Pattern::AnonymousStruct { fields, rest, .. } => {
+            let mut parts: Vec<String> = fields
+                .iter()
+                .map(|field| match &field.value {
+                    _ if field.is_shorthand() => field.name.to_string(),
+                    Pattern::Identifier { identifier, .. } => {
+                        format!("{}: {}", field.name, identifier)
+                    }
+                    _ => format!("{}: _", field.name),
+                })
+                .collect();
+            if *rest {
+                parts.push("..".to_string());
+            }
+            let body = if parts.is_empty() {
+                "{}".to_string()
+            } else {
+                format!("{{ {} }}", parts.join(", "))
+            };
+            ("struct".to_string(), format!("struct {}", body))
         }
         Pattern::EnumVariant {
             identifier,

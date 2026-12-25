@@ -5,8 +5,8 @@ use crate::comments::TakenComments;
 use crate::document::{Document, join, strict_break};
 use syntax::ast::{
     Annotation, Attribute, AttributeArg, Binding, ConstInitializer, EnumVariant, Expression,
-    FunctionBody, Generic, ParentInterface, Span, StructFieldDefinition, StructFields,
-    VariantFields,
+    FunctionBody, Generic, ParentInterface, Span, StructAnnotationField, StructFieldDefinition,
+    StructFields, VariantFields,
 };
 
 struct StructFieldEntries<'a> {
@@ -550,11 +550,42 @@ impl<'a> Formatter<'a> {
                     .append(join(element_documents, Document::str(", ")))
                     .append(")")
             }
+            Annotation::Struct { fields, .. } => Self::anonymous_struct_annotation(fields),
             Annotation::Constant { value, text, .. } => {
                 Document::string(text.clone().unwrap_or_else(|| value.to_string()))
             }
             Annotation::Opaque { .. } => Document::Sequence(vec![]),
         }
+    }
+
+    fn anonymous_struct_annotation(fields: &'a [StructAnnotationField]) -> Document<'a> {
+        if fields.is_empty() {
+            return Document::str("struct {}");
+        }
+        let field_documents: Vec<_> = fields
+            .iter()
+            .map(Self::anonymous_struct_field_annotation)
+            .collect();
+        let items = join(field_documents, strict_break(",", ", "));
+        Document::str("struct {")
+            .append(strict_break("", " "))
+            .append(items)
+            .nest(INDENT_WIDTH)
+            .append(strict_break(",", " "))
+            .append("}")
+            .group()
+    }
+
+    fn anonymous_struct_field_annotation(field: &'a StructAnnotationField) -> Document<'a> {
+        let visibility = if field.visibility.is_public() {
+            Document::str("pub ")
+        } else {
+            Document::Sequence(vec![])
+        };
+        visibility
+            .append(Document::string(field.name.to_string()))
+            .append(": ")
+            .append(Self::annotation(&field.annotation))
     }
 
     fn generics(generics: &'a [Generic]) -> Document<'a> {

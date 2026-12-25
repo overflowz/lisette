@@ -2,7 +2,7 @@ use std::num::NonZeroU32;
 
 use crate::types::comparability::Resolve;
 use syntax::types::FunctionParameter;
-use syntax::types::{Bound, Type, TypeKind, TypeVarId};
+use syntax::types::{Bound, StructType, Type, TypeField, TypeKind, TypeVarId};
 
 #[derive(Debug, Clone, Copy)]
 struct BoundIndex(NonZeroU32);
@@ -144,6 +144,21 @@ impl TypeEnv {
                 ))
             }
             TypeKind::Tuple(elements) => self.resolve_slice(elements).map(Type::tuple),
+            TypeKind::Struct(shape) => {
+                let changed = map_changed(&shape.fields, |field| {
+                    self.resolve_changed(&field.ty).map(|ty| TypeField {
+                        name: field.name.clone(),
+                        exported: field.exported,
+                        ty,
+                    })
+                })?;
+                Some(
+                    TypeKind::Struct(StructType {
+                        fields: changed.into_boxed_slice(),
+                    })
+                    .into(),
+                )
+            }
             TypeKind::Array { length, element } => self.resolve_changed(element).map(|element| {
                 TypeKind::Array {
                     length: *length,

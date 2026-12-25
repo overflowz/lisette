@@ -58,6 +58,13 @@ pub fn struct_pattern_on_tuple_variant(
         .help(format!("Match it with `{written}`"))
 }
 
+pub fn anonymous_struct_pattern_requires_type(span: Span) -> LisetteDiagnostic {
+    LisetteDiagnostic::error("Cannot infer anonymous struct pattern")
+        .infer_code("anonymous_struct_pattern_requires_type")
+        .label(&span, "pattern needs a known anonymous struct type")
+        .help("Add a type annotation, e.g. `let item: struct { x: int } = value`")
+}
+
 pub fn pattern_missing_fields(missing: &[String], span: Span) -> LisetteDiagnostic {
     let (noun, fields_fmt) = if missing.len() == 1 {
         ("field", format!("`{}`", missing[0]))

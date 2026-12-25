@@ -177,6 +177,13 @@ impl ZeroWalk<'_> {
                 }
                 Ok(())
             }
+            TypeKind::Struct(shape) => {
+                for field in &shape.fields {
+                    self.walk(&field.ty)
+                        .map_err(|nz| nz.within(field.name.clone()))?;
+                }
+                Ok(())
+            }
             TypeKind::Array { length, element } => {
                 if *length == 0 {
                     Ok(())

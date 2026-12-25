@@ -336,6 +336,7 @@ impl<'source> Parser<'source> {
 
                 self.parse_enum_definition(None, vec![])
             }
+            Struct if self.stream.peek_ahead(1).kind == LeftCurlyBrace => self.parse_assignment(),
             Struct => {
                 self.track_coded_error(
                     "Nested definition",
@@ -899,7 +900,7 @@ impl<'source> Parser<'source> {
     fn can_start_annotation(&self) -> bool {
         matches!(
             self.current_token().kind,
-            Identifier | Function | LeftParen | Integer | Mut
+            Identifier | Function | LeftParen | Integer | Mut | Struct
         )
     }
 
@@ -910,6 +911,9 @@ impl<'source> Parser<'source> {
     fn at_recovery_boundary(&self) -> bool {
         if self.is(Function) {
             return self.at_function_declaration();
+        }
+        if self.is(Struct) && self.stream.peek_ahead(1).kind == LeftCurlyBrace {
+            return false;
         }
         matches!(self.current_token().kind, DocComment | Hash | Pub) || self.at_item_boundary()
     }
@@ -928,6 +932,9 @@ impl<'source> Parser<'source> {
     }
 
     fn at_item_boundary(&self) -> bool {
+        if self.is(Struct) && self.stream.peek_ahead(1).kind == LeftCurlyBrace {
+            return false;
+        }
         matches!(
             self.current_token().kind,
             Let | Function | Struct | Enum | Impl | Interface | Type | Const | Import

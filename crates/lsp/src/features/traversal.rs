@@ -40,13 +40,15 @@ pub(crate) fn shorthand_field_at(items: &[Expression], span: Span) -> Option<&st
 
 fn pattern_shorthand_field_at(pattern: &Pattern, span: Span) -> Option<&str> {
     match pattern {
-        Pattern::Struct { fields, .. } => fields.iter().find_map(|field| {
-            if field.name_span == span && field.value.get_span() == span {
-                Some(field.name.as_str())
-            } else {
-                pattern_shorthand_field_at(&field.value, span)
-            }
-        }),
+        Pattern::Struct { fields, .. } | Pattern::AnonymousStruct { fields, .. } => {
+            fields.iter().find_map(|field| {
+                if field.name_span == span && field.value.get_span() == span {
+                    Some(field.name.as_str())
+                } else {
+                    pattern_shorthand_field_at(&field.value, span)
+                }
+            })
+        }
         Pattern::Tuple { elements, .. }
         | Pattern::Or {
             patterns: elements, ..

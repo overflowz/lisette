@@ -1696,6 +1696,51 @@ fn main() {
 }
 
 #[test]
+fn completion_anonymous_struct_literal_offers_fields() {
+    let mut client = TestClient::new();
+    client.initialize();
+
+    let (source, line, character) = cursor(
+        "\
+fn main() {
+  let p: struct { x: int, label: string } = struct { ~ }
+}",
+    );
+    client.open(TEST_URI, &source);
+
+    let response = client.completion(TEST_URI, line, character);
+    let labels = completion_labels(&response.expect("anonymous struct literal completions"));
+
+    assert!(labels.contains(&"x".to_string()), "got: {labels:?}");
+    assert!(labels.contains(&"label".to_string()), "got: {labels:?}");
+
+    client.shutdown();
+}
+
+#[test]
+fn completion_anonymous_struct_member_offers_fields() {
+    let mut client = TestClient::new();
+    client.initialize();
+
+    let (source, line, character) = cursor(
+        "\
+fn main() {
+  let p: struct { x: int, label: string } = struct { x: 1, label: \"a\" }
+  p.~
+}",
+    );
+    client.open(TEST_URI, &source);
+
+    let response = client.completion(TEST_URI, line, character);
+    let labels = completion_labels(&response.expect("anonymous struct member completions"));
+
+    assert!(labels.contains(&"x".to_string()), "got: {labels:?}");
+    assert!(labels.contains(&"label".to_string()), "got: {labels:?}");
+
+    client.shutdown();
+}
+
+#[test]
 fn completion_struct_literal_offers_fields() {
     let mut client = TestClient::new();
     client.initialize();
