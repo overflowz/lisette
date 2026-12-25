@@ -1,0 +1,19 @@
+---
+source: tests/fast_suite/spec/emit/imports.rs
+description: "\nimport \"go:encoding/json\"\nimport \"go:net/http\"\n\nfn test() {\n  let mut h: http.HandlerFunc = |_, _| {}\n  match json.Unmarshal(\"null\".bytes(), &h) {\n    Ok(()) => {},\n    Err(e) => { panic(f\"unexpected error: {e}\") },\n  }\n}\n"
+---
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+)
+
+func test() {
+	var h http.HandlerFunc = http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
+	})
+	if e := json.Unmarshal([]byte("null"), &h); e != nil {
+		panic(fmt.Sprintf("unexpected error: %v", e))
+	}
+}

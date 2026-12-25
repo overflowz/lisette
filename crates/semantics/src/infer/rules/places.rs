@@ -148,6 +148,19 @@ impl InferCtx<'_> {
             kind,
             name: member.clone(),
         });
+        let non_assignable_member = match resolution {
+            DotAccessResolution::InstanceMethodValue { .. }
+            | DotAccessResolution::InstanceMethod { .. } => Some("method value"),
+            DotAccessResolution::PackageMember {
+                definition: Some(id),
+                ..
+            } => self
+                .store
+                .get_definition(id)
+                .filter(|definition| !definition.is_variable() && !definition.is_const())
+                .map(|_| "function"),
+            _ => None,
+        };
         ResolvedAccess {
             place: match resolution {
                 DotAccessResolution::PackageMember { definition, .. } => definition
@@ -176,7 +189,7 @@ impl InferCtx<'_> {
                 base.borrow_error
             },
             restriction,
-            assignment_error: restriction.or_else(|| {
+            assignment_error: restriction.or(non_assignable_member).or_else(|| {
                 if matches!(owner.unwrap_parens(), Expression::Call { .. }) && owner_ty.is_ref() {
                     None
                 } else {

@@ -9,6 +9,7 @@
           "ScanRow",
           "DecodeWithErr",
           "DecodeAny",
+          "DecodeInto",
           "Decoder.Decode",
           "Codec.Unmarshal"
         ]

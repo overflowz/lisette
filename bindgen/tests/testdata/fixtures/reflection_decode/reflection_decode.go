@@ -33,3 +33,6 @@ func DecodeWithErr(v interface{}, err error) error { return err }
 
 // Param typed as `any` (alias for `interface{}`) must also be lifted.
 func DecodeAny(v any) error { return nil }
+
+// Real Go type param alongside a lifted `any` param: only T is a Go type argument.
+func DecodeInto[T any](out *T, extra interface{}) error { return nil }

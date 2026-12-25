@@ -33,12 +33,19 @@ type ConvertResult struct {
 	IsTypeAlias bool // true for Go type aliases (type X = Y)
 	OwnsMethods bool
 	CommaOk     bool // true when return is from (T, bool) comma-ok with nilable T
-	// CollapsedTypeParamRecipe is non-empty when a type param was collapsed into
-	// its shape (`S ~[]E` -> `Slice<E>`), so the Lisette type-param list no
-	// longer lines up with Go's. It holds Go's full type-param list in order,
-	// each entry as a Lisette type, so emit can rebuild Go's type arguments when
-	// inference cannot. Emitted as `#[go(collapsed_type_params, "<recipe>")]`.
-	CollapsedTypeParamRecipe string
+	// CollapsedTypeParamRecipe is non-nil when Lisette's type-param list does not
+	// match Go's type-param list: either a type param was collapsed into its
+	// shape (`S ~[]E` -> `Slice<E>`), or `interface{}` params were lifted to
+	// synthetic type params that do not exist on the Go symbol. It holds Go's
+	// full type-param list in order, each entry as a Lisette type (empty when
+	// the Go function or method is non-generic), so emit can rebuild Go's exact
+	// type arguments and never instantiate synthetic ones. Emitted as
+	// `#[go(collapsed_type_params, "<recipe>")]` even when empty.
+	CollapsedTypeParamRecipe *string
+	// ErasedTypeParams marks methods whose `interface{}` params were lifted to
+	// synthetic Lisette type params with no counterpart on the Go method, so emit
+	// never instantiates Go type arguments on them. Emitted as `#[go(erased_type_params)]`.
+	ErasedTypeParams bool
 	// SentinelInt is set when this function returns int but the bindgen
 	// config declares a magic value (e.g. -1) for "not found". Bindgen
 	// rewrites the return type to Option<int> and emits the matching

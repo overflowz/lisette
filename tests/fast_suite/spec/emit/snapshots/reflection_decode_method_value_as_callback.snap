@@ -1,0 +1,44 @@
+---
+source: tests/fast_suite/spec/emit/imports.rs
+description: "\nimport \"go:encoding/json\"\nimport \"go:strings\"\n\nfn run_decode<T>(f: fn(mut Ref<T>) -> Result<(), error>, out: mut Ref<T>) -> Result<(), error> {\n  f(out)?\n  Ok(())\n}\n\nfn test() {\n  let mut r = strings.NewReader(\"[7, 8]\")\n  let mut dec = json.NewDecoder(r)\n  let mut arr = [0, 0]\n  match run_decode(dec.Decode, &arr) {\n    Ok(()) => { if arr[0] != 7 || arr[1] != 8 { panic(\"bad decode\") } },\n    Err(e) => { panic(f\"decode failed: {e}\") },\n  }\n}\n"
+---
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	lisette "github.com/ivov/lisette/prelude"
+)
+
+func runDecode[T any](f func(*T) lisette.Result[struct{}, error], out *T) error {
+	check := f(out)
+	if check.Tag != lisette.ResultOk {
+		return check.ErrVal
+	}
+	return nil
+}
+
+func test() {
+	r := strings.NewReader("[7, 8]")
+	dec := json.NewDecoder(r)
+	arr := []int{0, 0}
+	cb := dec.Decode
+	var adapted func(*[]int) lisette.Result[struct{}, error]
+	if cb != nil {
+		adapted = func(arg0 *[]int) lisette.Result[struct{}, error] {
+			ret := cb(arg0)
+			if ret != nil {
+				return lisette.MakeResultErr[struct{}, error](ret)
+			}
+			return lisette.MakeResultOk[struct{}, error](struct{}{})
+		}
+	}
+	if e := runDecode(adapted, &arr); e != nil {
+		panic(fmt.Sprintf("decode failed: %v", e))
+	}
+	if arr[0] != 7 || arr[1] != 8 {
+		panic("bad decode")
+	}
+}

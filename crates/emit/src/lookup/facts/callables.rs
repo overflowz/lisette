@@ -41,9 +41,24 @@ impl<'a> CallableDeclaration<'a> {
     }
 
     pub(crate) fn go_type_param_recipe(self) -> Option<&'a [GoTypeRecipe]> {
+        // Go methods never take an explicit type-argument list, and lifted `any`
+        // parameters do not correspond to Go type parameters on the symbol.
+        const NO_GO_TYPE_ARGS: &[GoTypeRecipe] = &[];
         match self {
-            Self::Definition(definition) => definition.go_type_param_recipe(),
-            Self::Method(_) => None,
+            Self::Definition(definition) => {
+                if definition.go_hints().contains(&GoHint::ErasedTypeParams) {
+                    Some(NO_GO_TYPE_ARGS)
+                } else {
+                    definition.go_type_param_recipe()
+                }
+            }
+            Self::Method(method) => {
+                if method.go_hints.contains(&GoHint::ErasedTypeParams) {
+                    Some(NO_GO_TYPE_ARGS)
+                } else {
+                    None
+                }
+            }
         }
     }
 }

@@ -42,9 +42,9 @@ func (c *Converter) liftReflectionDecodeParams(
 	sig *types.Signature,
 	qualifiedName string,
 	specs TypeParamSpecs,
-) (TypeParamSpecs, map[int]string) {
+) (TypeParamSpecs, map[int]string, bool) {
 	if !c.cfg.IsReflectionDecode(c.currentPkgPath, qualifiedName) {
-		return specs, nil
+		return specs, nil, false
 	}
 	used := make(map[string]bool, len(specs))
 	for _, s := range specs {
@@ -76,7 +76,7 @@ func (c *Converter) liftReflectionDecodeParams(
 		}
 		overrides[i] = "mut " + refOf(name)
 	}
-	return specs, overrides
+	return specs, overrides, len(overrides) > 0
 }
 
 func freshTypeParamName(used map[string]bool) string {
@@ -114,13 +114,14 @@ func (c *Converter) convertFunction(result *ConvertResult, symbolExport extract.
 		}
 	}
 	result.TypeParams = typeParams
-	if len(substitutions) > 0 {
-		result.CollapsedTypeParamRecipe = strings.Join(recipe, ", ")
-	}
 	c.applySupersededBy(result, result.Name)
 
-	liftedSpecs, paramOverrides := c.liftReflectionDecodeParams(signature, result.Name, result.TypeParams)
+	liftedSpecs, paramOverrides, lifted := c.liftReflectionDecodeParams(signature, result.Name, result.TypeParams)
 	result.TypeParams = liftedSpecs
+	if len(substitutions) > 0 || lifted {
+		recipeStr := strings.Join(recipe, ", ")
+		result.CollapsedTypeParamRecipe = &recipeStr
+	}
 
 	params, skip := c.convertParams(signature, symbolExport.Obj, result.Name, result.Name, paramOverrides, true, substitutions)
 	if skip != nil {
@@ -403,7 +404,8 @@ func (c *Converter) convertMethod(result *ConvertResult, symbolExport extract.Sy
 		result.SkipReason = skip
 		return
 	}
-	liftedSpecs, paramOverrides := c.liftReflectionDecodeParams(signature, qualifiedName, methodSpecs)
+	liftedSpecs, paramOverrides, lifted := c.liftReflectionDecodeParams(signature, qualifiedName, methodSpecs)
+	result.ErasedTypeParams = lifted
 
 	params, skip := c.convertParams(signature, symbolExport.Obj, qualifiedName, result.Name, paramOverrides, true, nil)
 	if skip != nil {

@@ -262,3 +262,58 @@ fn map_read_obligations_follow_later_inference_and_survive_speculation_once() {
     )
     .assert_infer_code_once("map_read_no_zero");
 }
+
+#[test]
+fn cannot_assign_to_bound_method_values() {
+    for source in [
+        // Method value on a mutable local.
+        "struct S { x: int }\nimpl S { fn m(self) -> int { self.x } }\nfn main() { let mut s = S { x: 1 }\n s.m = || 3 }",
+        // Method value on a `mut Ref` self receiver (nightly finding #1850, case 1 shape).
+        "struct Handler { f: fn(string) -> string }\nimpl Handler { fn load(self: mut Ref<Handler>) { self.describe = |e: string| e }\n fn describe(self, e: string) -> string { e } }",
+        // Method value assigned to itself.
+        "struct S { x: int }\nimpl S { fn m(self) -> int { self.x } }\nfn main() { let mut s = S { x: 1 }\n s.m = s.m }",
+        // Method value through a writable reference.
+        "struct S { x: int }\nimpl S { fn m(self) -> int { self.x } }\nfn main() { let mut s = S { x: 1 }\n let mut r = &s\n r.m = || 4 }",
+        // Method value as a destructuring assignment leaf.
+        "struct S { x: int }\nimpl S { fn m(self) -> int { self.x } }\nfn main() { let mut s = S { x: 1 }\n let mut x = 1\n (s.m, x) = (|| 3, 2) }",
+    ] {
+        infer(source).assert_infer_code("non_addressable_assignment");
+    }
+}
+
+const GO_FUNCS_TYPEDEF: &str = r#"
+pub fn Atoi(s: string) -> Result<int, error>
+pub var Current: int
+"#;
+
+#[test]
+fn cannot_assign_to_package_functions() {
+    // Standard library package function (nightly finding #1850, case 3 shape).
+    infer("import \"go:strconv\"\nfn main() {\n  strconv.Atoi = strconv.Atoi\n}")
+        .assert_infer_code("non_addressable_assignment");
+
+    infer_with_go_typedefs(
+        "import \"go:example.com/order\"\nfn main() {\n  order.Atoi = order.Atoi\n}",
+        &[("go:example.com/order", GO_FUNCS_TYPEDEF)],
+    )
+    .assert_infer_code("non_addressable_assignment");
+
+    // Method values and package functions remain usable as ordinary values.
+    infer_with_go_typedefs(
+        "import \"go:example.com/order\"\nfn use_it(f: fn(string) -> Result<int, error>) {}\nfn main() {\n  use_it(order.Atoi)\n}",
+        &[("go:example.com/order", GO_FUNCS_TYPEDEF)],
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn assignable_places_remain_assignable() {
+    infer_with_go_typedefs(
+        "import \"go:example.com/order\"\nfn main() {\n  order.Current = 4\n}",
+        &[("go:example.com/order", GO_FUNCS_TYPEDEF)],
+    )
+    .assert_no_errors();
+
+    infer("fn main() {\n  let mut f = || 1\n  f = || 2\n  if f() != 2 { panic(\"assign\") }\n}")
+        .assert_no_errors();
+}

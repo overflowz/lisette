@@ -1,0 +1,40 @@
+---
+source: tests/fast_suite/spec/emit/imports.rs
+description: "\nimport \"go:encoding/json\"\n\nstruct Cfg { pub port: int }\n\nfn decode_with<T>(f: fn(Slice<byte>, mut Ref<T>) -> Result<(), error>, data: Slice<byte>, out: mut Ref<T>) -> Result<(), error> {\n  f(data, out)?\n  Ok(())\n}\n\nfn test() {\n  let mut cfg = Cfg { port: 0 }\n  match decode_with(json.Unmarshal, \"{\\\"port\\\":8080}\".bytes(), &cfg) {\n    Ok(()) => { if cfg.port != 8080 { panic(\"wrong port\") } },\n    Err(e) => { panic(f\"decode failed: {e}\") },\n  }\n}\n"
+---
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+
+	lisette "github.com/ivov/lisette/prelude"
+)
+
+type cfg struct {
+	Port int
+}
+
+func decodeWith[T any](f func([]byte, *T) lisette.Result[struct{}, error], data []byte, out *T) error {
+	check := f(data, out)
+	if check.Tag != lisette.ResultOk {
+		return check.ErrVal
+	}
+	return nil
+}
+
+func test() {
+	cfg2 := cfg{Port: 0}
+	if e := decodeWith(func(arg0 []byte, arg1 *cfg) lisette.Result[struct{}, error] {
+		ret := json.Unmarshal(arg0, arg1)
+		if ret != nil {
+			return lisette.MakeResultErr[struct{}, error](ret)
+		}
+		return lisette.MakeResultOk[struct{}, error](struct{}{})
+	}, []byte("{\"port\":8080}"), &cfg2); e != nil {
+		panic(fmt.Sprintf("decode failed: %v", e))
+	}
+	if cfg2.Port != 8080 {
+		panic("wrong port")
+	}
+}

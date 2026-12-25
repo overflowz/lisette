@@ -277,6 +277,7 @@ pub fn NewEncoder(w: io.Writer) -> mut Ref<Encoder>
 /// invalid UTF-16 surrogate pairs are not treated as an error.
 /// Instead, they are replaced by the Unicode replacement
 /// character U+FFFD.
+#[go(collapsed_type_params, "")]
 pub fn Unmarshal<T>(data: Slice<byte>, v: mut Ref<T>) -> Result<(), error>
 
 /// Valid reports whether data is a valid JSON encoding.
@@ -401,6 +402,7 @@ impl Decoder {
   /// 
   /// See the documentation for [Unmarshal] for details about
   /// the conversion of JSON into a Go value.
+  #[go(erased_type_params)]
   fn Decode<T>(self: mut Ref<Decoder>, v: mut Ref<T>) -> Result<(), error>
 
   /// DisallowUnknownFields causes the Decoder to return an error when the destination

@@ -39,6 +39,87 @@ fn test() {
 }
 
 #[test]
+fn reflection_decode_function_value_as_callback() {
+    let input = r#"
+import "go:encoding/json"
+
+struct Cfg { pub port: int }
+
+fn decode_with<T>(f: fn(Slice<byte>, mut Ref<T>) -> Result<(), error>, data: Slice<byte>, out: mut Ref<T>) -> Result<(), error> {
+  f(data, out)?
+  Ok(())
+}
+
+fn test() {
+  let mut cfg = Cfg { port: 0 }
+  match decode_with(json.Unmarshal, "{\"port\":8080}".bytes(), &cfg) {
+    Ok(()) => { if cfg.port != 8080 { panic("wrong port") } },
+    Err(e) => { panic(f"decode failed: {e}") },
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn reflection_decode_function_value_let_bound() {
+    let input = r#"
+import "go:encoding/json"
+
+fn test() {
+  let f = json.Unmarshal
+  let mut v = 0
+  match f("42".bytes(), &v) {
+    Ok(()) => { if v != 42 { panic("wrong value") } },
+    Err(e) => { panic(f"decode failed: {e}") },
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn reflection_decode_method_value_as_callback() {
+    let input = r#"
+import "go:encoding/json"
+import "go:strings"
+
+fn run_decode<T>(f: fn(mut Ref<T>) -> Result<(), error>, out: mut Ref<T>) -> Result<(), error> {
+  f(out)?
+  Ok(())
+}
+
+fn test() {
+  let mut r = strings.NewReader("[7, 8]")
+  let mut dec = json.NewDecoder(r)
+  let mut arr = [0, 0]
+  match run_decode(dec.Decode, &arr) {
+    Ok(()) => { if arr[0] != 7 || arr[1] != 8 { panic("bad decode") } },
+    Err(e) => { panic(f"decode failed: {e}") },
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn reflection_decode_into_named_go_function_type() {
+    let input = r#"
+import "go:encoding/json"
+import "go:net/http"
+
+fn test() {
+  let mut h: http.HandlerFunc = |_, _| {}
+  match json.Unmarshal("null".bytes(), &h) {
+    Ok(()) => {},
+    Err(e) => { panic(f"unexpected error: {e}") },
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn import_multiple() {
     let input = r#"
 import "go:io"

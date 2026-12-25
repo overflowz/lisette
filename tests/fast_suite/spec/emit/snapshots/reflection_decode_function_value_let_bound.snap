@@ -1,0 +1,21 @@
+---
+source: tests/fast_suite/spec/emit/imports.rs
+description: "\nimport \"go:encoding/json\"\n\nfn test() {\n  let f = json.Unmarshal\n  let mut v = 0\n  match f(\"42\".bytes(), &v) {\n    Ok(()) => { if v != 42 { panic(\"wrong value\") } },\n    Err(e) => { panic(f\"decode failed: {e}\") },\n  }\n}\n"
+---
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+)
+
+func test() {
+	f := json.Unmarshal
+	v := 0
+	if e := f([]byte("42"), &v); e != nil {
+		panic(fmt.Sprintf("decode failed: %v", e))
+	}
+	if v != 42 {
+		panic("wrong value")
+	}
+}

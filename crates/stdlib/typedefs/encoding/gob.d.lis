@@ -80,6 +80,7 @@ impl Decoder {
   /// correct type for the next data item received.
   /// If the input is at EOF, Decode returns [io.EOF] and
   /// does not modify e.
+  #[go(erased_type_params)]
   fn Decode<T>(self: mut Ref<Decoder>, e: mut Ref<T>) -> Result<(), error>
 
   /// DecodeValue reads the next value from the input stream.

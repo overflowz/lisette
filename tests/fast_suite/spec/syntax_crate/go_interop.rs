@@ -72,8 +72,11 @@ fn nested_recipes_are_checked_at_registration_boundary() {
     assert!(
         matches!(&recipe[0], GoTypeRecipe::Map(_, value) if matches!(value.as_ref(), GoTypeRecipe::Slice(_)))
     );
+    // An empty recipe is meaningful: the Go symbol takes zero type arguments even
+    // though Lisette models it with type parameters (e.g. lifted `any` params).
+    assert!(GoTypeRecipe::parse_list("").unwrap().is_empty());
+    assert!(GoTypeRecipe::parse_list("   ").unwrap().is_empty());
     for invalid in [
-        "",
         "Map<K>",
         "Slice<T>>",
         "Array<T, -1>",
