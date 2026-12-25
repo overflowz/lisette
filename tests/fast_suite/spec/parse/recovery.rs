@@ -137,3 +137,31 @@ fn lists_make_progress_after_the_nesting_limit() {
         assert!(result.has_errors(), "{source}");
     }
 }
+
+#[test]
+fn list_delimiters_make_progress_on_recovery_boundary_tokens() {
+    for source in [
+        "struct Point(-nt, int)\nstruct UserId((&t)\nstruct Wrapper<T>(T)\nstruct Pair<A, B>(A, interfacet Container(Slice<int>, Map<string, bool>)\nstruct Marker()\n",
+        "enum Data { Int(int), Pair((int, int)), Text(struct Point {\n  x: int,\n  y: string), Nothing } fn test(data: Data) {}",
+        "struct G<T, pub>(T)\nconst X = 1",
+        "fn f<T, #x>(a: int) {}\nlet y = 2",
+        "fn f(pub: int) {}\nstruct Next {}",
+        "fn f(a: int, type X) {}\nlet y = 2",
+        "const c = |pub, let x| 1",
+        "const c = |fn foo() {}| 1",
+        "let t = (1, let x)",
+        "let t = (1, fn f() {})",
+        "let s = [1, const Y]",
+        "let s = [.., pub]",
+        "let E { a, let } = v",
+        "let E(a, type) = v",
+        "let S { a: 1, import \"x\" } = s",
+        "struct S((",
+        "struct S(A,",
+        "struct S({})",
+        "struct S(A",
+    ] {
+        let result = Parser::lex_and_parse_file(source, 0);
+        assert!(result.has_errors(), "{source}");
+    }
+}

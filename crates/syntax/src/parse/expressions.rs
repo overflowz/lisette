@@ -437,6 +437,7 @@ impl<'source> Parser<'source> {
         let mut seen_fields: FxHashMap<EcoString, Span> = FxHashMap::default();
 
         while self.is_not(RightCurlyBrace) && !self.at_eof() {
+            let field_start_position = self.stream.position;
             if self.is(DotDot) && spread.is_some() {
                 self.track_coded_error(
                     "Misplaced spread",
@@ -449,8 +450,10 @@ impl<'source> Parser<'source> {
             }
 
             if self.is(DotDot) {
+                let spread_position = self.stream.position;
                 spread = self.parse_struct_spread();
                 self.expect_comma_or(RightCurlyBrace);
+                self.ensure_progress(spread_position, RightCurlyBrace);
                 continue;
             }
 
@@ -492,6 +495,7 @@ impl<'source> Parser<'source> {
             });
 
             self.expect_comma_or(RightCurlyBrace);
+            self.ensure_progress(field_start_position, RightCurlyBrace);
         }
 
         self.ensure(RightCurlyBrace);
@@ -1086,11 +1090,13 @@ impl<'source> Parser<'source> {
         let mut params = vec![];
 
         while self.is_not(RightParen) && !self.at_parameter_recovery_boundary() {
+            let start_position = self.stream.position;
             params.push(self.parse_binding_with_type(mode, params.is_empty()));
             if self.at_parameter_recovery_boundary() {
                 break;
             }
             self.expect_comma_or(RightParen);
+            self.ensure_progress(start_position, RightParen);
         }
 
         self.ensure_in_place(RightParen);
@@ -1104,11 +1110,13 @@ impl<'source> Parser<'source> {
         let mut params = vec![];
 
         while self.is_not(Pipe) {
+            let start_position = self.stream.position;
             let mut_span = self.parse_mut_span();
             let mut binding = self.parse_binding();
             binding.mut_span = mut_span;
             params.push(binding);
             self.expect_comma_or(Pipe);
+            self.ensure_progress(start_position, Pipe);
         }
 
         self.ensure(Pipe);

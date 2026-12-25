@@ -358,8 +358,10 @@ impl<'source> Parser<'source> {
         self.expect_comma_or(RightParen);
 
         while self.is_not(RightParen) {
+            let start_position = self.stream.position;
             elements.push(self.parse_pattern_allowing_or());
             self.expect_comma_or(RightParen);
+            self.ensure_progress(start_position, RightParen);
         }
 
         self.ensure(RightParen);
@@ -381,9 +383,11 @@ impl<'source> Parser<'source> {
         let mut rest = RestPattern::Absent;
 
         while self.is_not(RightSquareBracket) {
+            let start_position = self.stream.position;
             if let Some(parsed_rest) = self.try_parse_rest() {
                 self.record_slice_rest(&mut rest, parsed_rest);
                 self.expect_comma_or(RightSquareBracket);
+                self.ensure_progress(start_position, RightSquareBracket);
                 continue;
             }
 
@@ -400,11 +404,13 @@ impl<'source> Parser<'source> {
                 );
 
                 self.expect_comma_or(RightSquareBracket);
+                self.ensure_progress(start_position, RightSquareBracket);
                 continue;
             }
 
             elements.push(self.parse_pattern_allowing_or());
             self.expect_comma_or(RightSquareBracket);
+            self.ensure_progress(start_position, RightSquareBracket);
         }
 
         self.ensure(RightSquareBracket);
@@ -631,6 +637,7 @@ impl<'source> Parser<'source> {
         let mut rest = false;
 
         while self.is_not(RightParen) {
+            let start_position = self.stream.position;
             if self.parse_record_rest("variant") {
                 rest = true;
                 self.advance_if(Comma);
@@ -638,6 +645,7 @@ impl<'source> Parser<'source> {
             }
             fields.push(self.parse_pattern_allowing_or());
             self.expect_comma_or(RightParen);
+            self.ensure_progress(start_position, RightParen);
         }
 
         self.ensure(RightParen);

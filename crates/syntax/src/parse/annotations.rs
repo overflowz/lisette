@@ -460,8 +460,10 @@ impl<'source> Parser<'source> {
         let mut generics = vec![];
 
         while !self.is_right_angle_like() && !self.at_eof() {
+            let start_position = self.stream.position;
             generics.push(self.parse_generic());
             self.expect_comma_or(RightAngleBracket);
+            self.ensure_progress(start_position, RightAngleBracket);
         }
 
         if !self.advance_if_right_angle() {

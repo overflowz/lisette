@@ -337,6 +337,7 @@ impl<'source> Parser<'source> {
                 break;
             }
 
+            let field_position = self.stream.position;
             let field = EnumFieldDefinition {
                 name: format!("field{}", fields.len()).into(),
                 name_span: Span::dummy(),
@@ -347,6 +348,7 @@ impl<'source> Parser<'source> {
             fields.push(field);
 
             self.expect_comma_or(RightParen);
+            self.ensure_progress(field_position, RightParen);
         }
 
         self.ensure(RightParen);
@@ -470,6 +472,7 @@ impl<'source> Parser<'source> {
                 break;
             }
 
+            let field_position = self.stream.position;
             let field_start = self.current_token();
             let annotation = self.parse_annotation();
             let field_span = self.span_from_offset(field_start.byte_offset);
@@ -486,6 +489,7 @@ impl<'source> Parser<'source> {
 
             index += 1;
             self.expect_comma_or(RightParen);
+            self.ensure_progress(field_position, RightParen);
         }
 
         self.ensure(RightParen);
