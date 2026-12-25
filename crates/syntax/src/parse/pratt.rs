@@ -108,6 +108,13 @@ impl<'source> Parser<'source> {
             return None;
         }
 
+        if context.allows_let_conditions()
+            && kind == PipeDouble
+            && self.stream.peek_ahead(1).kind == Let
+        {
+            return None;
+        }
+
         if kind == As && CAST_PREC > minimum_precedence {
             return Some(InfixStep::Cast);
         }

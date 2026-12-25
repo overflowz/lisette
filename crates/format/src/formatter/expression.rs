@@ -479,24 +479,64 @@ impl<'a> Formatter<'a> {
         .group()
     }
 
+    fn let_chain_operand(&mut self, operand: &'a LetChainOperand) -> Document<'a> {
+        match operand {
+            LetChainOperand::Let {
+                pattern, scrutinee, ..
+            } => Document::str("let ")
+                .append(self.pattern(pattern))
+                .append(" = ")
+                .append(self.header_expression(scrutinee)),
+            LetChainOperand::Boolean(expression) => self.header_expression(expression),
+        }
+    }
+
     fn let_chain_operands(&mut self, operands: &'a [LetChainOperand]) -> Document<'a> {
+        let Some((first, rest)) = operands.split_first() else {
+            return Document::str("");
+        };
+
         let mut document = Document::str("");
-        for (index, operand) in operands.iter().enumerate() {
-            if index > 0 {
+        if let Some(leading) = self.comments.take_comments_before(first.span().byte_offset) {
+            document = document.append(leading).append(Document::Newline);
+        }
+        document = document.append(self.let_chain_operand(first));
+
+        let mut previous = first;
+        let mut multiline = false;
+        for operand in rest {
+            let previous_span = previous.span();
+            let next_start = operand.span().byte_offset;
+            let gap = Span::new(
+                previous_span.file_id,
+                previous_span.end(),
+                next_start.saturating_sub(previous_span.end()),
+            );
+            let has_comments = self.comments.has_comments_in_range(gap);
+            let trailing = has_comments
+                .then(|| {
+                    self.comments
+                        .take_trailing_comments_after(previous_span.end(), next_start)
+                })
+                .flatten();
+            let leading = has_comments
+                .then(|| self.comments.take_comments_before(next_start))
+                .flatten();
+
+            let trailing_present = trailing.is_some();
+            if let Some(trailing) = trailing {
+                document = document.append(" ").append(trailing);
+            }
+            if multiline || trailing_present || leading.is_some() {
+                document =
+                    append_chain_leading_comment(document.append(Document::Newline), leading);
+                document = document.append("&& ");
+                multiline = true;
+            } else {
                 document = document.append(" && ");
             }
-            document = match operand {
-                LetChainOperand::Let {
-                    pattern, scrutinee, ..
-                } => document
-                    .append("let ")
-                    .append(self.pattern(pattern))
-                    .append(" = ")
-                    .append(self.header_expression(scrutinee)),
-                LetChainOperand::Boolean(expression) => {
-                    document.append(self.header_expression(expression))
-                }
-            };
+            document = document.append(self.let_chain_operand(operand));
+            previous = operand;
         }
         document
     }
@@ -508,7 +548,7 @@ impl<'a> Formatter<'a> {
         alternative: &'a IfLetAlternative,
     ) -> Document<'a> {
         let if_document = Document::str("if ")
-            .append(self.let_chain_operands(operands))
+            .append(self.let_chain_operands(operands).nest(INDENT_WIDTH))
             .append(" ")
             .append(self.as_inline_block(consequence));
 
@@ -645,7 +685,7 @@ impl<'a> Formatter<'a> {
     ) -> Document<'a> {
         Self::loop_label(label)
             .append(Document::str("while "))
-            .append(self.let_chain_operands(operands))
+            .append(self.let_chain_operands(operands).nest(INDENT_WIDTH))
             .append(" ")
             .append(self.as_block(body))
     }
@@ -1289,6 +1329,16 @@ fn collect_method_chain(expression: &Expression) -> (&Expression, Vec<MethodChai
 
     segments.reverse();
     (current, segments)
+}
+
+fn append_chain_leading_comment<'a>(
+    document: Document<'a>,
+    leading: Option<Document<'a>>,
+) -> Document<'a> {
+    match leading {
+        Some(leading) => document.append(leading).append(Document::Newline),
+        None => document,
+    }
 }
 
 fn is_inlinable_arg(expression: &Expression, arity: usize) -> bool {

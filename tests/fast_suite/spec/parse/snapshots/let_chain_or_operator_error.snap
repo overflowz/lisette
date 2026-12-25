@@ -1,0 +1,10 @@
+---
+source: tests/fast_suite/spec/parse/mod.rs
+---
+  ✕ `||` is not supported in let-chain conditions
+   ╭─[test.lis:1:51]
+ 1 │ fn test(flag: bool, value: Option<int>) { if flag || let Some(x) = value { let _ = x } }
+   ·                                                   ─┬
+   ·                                                    ╰── let conditions only combine operands with `&&`
+   ╰────
+  help: Use parentheses around the boolean expression, or combine the let condition with `&&` · code: [parse.or_in_let_chain]

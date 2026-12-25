@@ -1,0 +1,10 @@
+---
+source: tests/fast_suite/spec/parse/mod.rs
+---
+  ✕ `let` conditions cannot be parenthesized
+   ╭─[test.lis:1:34]
+ 1 │ fn test(value: Option<int>) { if (let Some(x) = value) { let _ = x } }
+   ·                                  ──────────┬──────────
+   ·                                            ╰── parentheses are not allowed around `let` conditions
+   ╰────
+  help: Write the `let` condition directly in the `if` or `while` header · code: [parse.parenthesized_let_condition]

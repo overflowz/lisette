@@ -192,24 +192,71 @@ impl<'source> Parser<'source> {
     fn parse_condition(&mut self) -> ParsedCondition {
         if self.is(Let) {
             let first = self.parse_let_chain_operand();
-            return self.parse_condition_chain_tail(vec![first]);
+            let mut operands = vec![first];
+            self.parse_remaining_chain_operands(&mut operands);
+            self.reject_or_in_let_chain();
+            return ParsedCondition::Chain(operands);
         }
 
         let first = self.parse_condition_expression();
+        if self.is(PipeDouble) && self.stream.peek_ahead(1).kind == Let {
+            self.report_or_in_let_chain();
+            self.recover_to_condition_end();
+            return ParsedCondition::Expression(Box::new(first));
+        }
         if !(self.is(AmpersandDouble) && self.stream.peek_ahead(1).kind == Let) {
             return ParsedCondition::Expression(Box::new(first));
         }
         let mut operands = vec![LetChainOperand::Boolean(Box::new(first))];
         self.parse_remaining_chain_operands(&mut operands);
+        self.reject_or_in_let_chain();
         ParsedCondition::Chain(operands)
     }
 
-    fn parse_condition_chain_tail(
-        &mut self,
-        mut operands: Vec<LetChainOperand>,
-    ) -> ParsedCondition {
-        self.parse_remaining_chain_operands(&mut operands);
-        ParsedCondition::Chain(operands)
+    fn reject_or_in_let_chain(&mut self) {
+        if self.is(PipeDouble) {
+            self.report_or_in_let_chain();
+            self.recover_to_condition_end();
+        }
+    }
+
+    fn report_or_in_let_chain(&mut self) {
+        let token = self.current_token();
+        let span = Span::new(self.file_id, token.byte_offset, token.byte_length);
+        self.track_coded_error_at(
+            span,
+            "`||` is not supported in let-chain conditions",
+            "or_in_let_chain",
+            "let conditions only combine operands with `&&`",
+            "Use parentheses around the boolean expression, or combine the let condition with `&&`",
+        );
+    }
+
+    fn recover_to_condition_end(&mut self) {
+        let mut parentheses = 0i32;
+        let mut brackets = 0i32;
+        let mut braces = 0i32;
+
+        while !self.at_eof() {
+            let kind = self.current_token().kind;
+            if parentheses == 0
+                && brackets == 0
+                && braces == 0
+                && matches!(kind, LeftCurlyBrace | Semicolon | RightCurlyBrace)
+            {
+                break;
+            }
+            match kind {
+                LeftParen => parentheses += 1,
+                RightParen => parentheses = (parentheses - 1).max(0),
+                LeftSquareBracket => brackets += 1,
+                RightSquareBracket => brackets = (brackets - 1).max(0),
+                LeftCurlyBrace => braces += 1,
+                RightCurlyBrace if braces > 0 => braces -= 1,
+                _ => {}
+            }
+            self.next();
+        }
     }
 
     fn parse_remaining_chain_operands(&mut self, operands: &mut Vec<LetChainOperand>) {

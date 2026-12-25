@@ -906,6 +906,18 @@ impl<'source> Parser<'source> {
 
     fn parse_parenthesized_expression(&mut self) -> Expression {
         let start = self.current_token();
+        if self.stream.peek_ahead(1).kind == Let {
+            self.skip_parenthesized_let_condition();
+            let span = self.span_from_offset(start.byte_offset);
+            self.track_coded_error_at(
+                span,
+                "`let` conditions cannot be parenthesized",
+                "parenthesized_let_condition",
+                "parentheses are not allowed around `let` conditions",
+                "Write the `let` condition directly in the `if` or `while` header",
+            );
+            return self.error_expression(span);
+        }
 
         let (expressions, has_trailing_comma) =
             self.collect_delimited_expressions(LeftParen, RightParen);
@@ -939,6 +951,17 @@ impl<'source> Parser<'source> {
                     elements: expressions,
                     span,
                 }
+            }
+        }
+    }
+
+    fn skip_parenthesized_let_condition(&mut self) {
+        let mut depth = 0i32;
+        while !self.at_eof() {
+            let kind = self.current_token().kind;
+            self.next();
+            if update_parenthesis_depth(kind, &mut depth) {
+                return;
             }
         }
     }
@@ -1980,6 +2003,20 @@ impl<'source> Parser<'source> {
             ty: Type::uninferred(),
             span: token_span,
         }
+    }
+}
+
+fn update_parenthesis_depth(kind: TokenKind, depth: &mut i32) -> bool {
+    match kind {
+        LeftParen => {
+            *depth += 1;
+            false
+        }
+        RightParen => {
+            *depth -= 1;
+            *depth == 0
+        }
+        _ => false,
     }
 }
 

@@ -2611,3 +2611,19 @@ fn let_chains() {
 }"#
     );
 }
+
+#[test]
+fn let_chain_comments_between_operands() {
+    assert_format_snapshot!(
+        r#"fn test(opt: Option<int>, flag: bool) {
+  if let Some(value) = opt // same-line note
+    // condition one
+    && value > 0
+    // condition two
+    && flag
+  {
+    let _ = value
+  }
+}"#
+    );
+}

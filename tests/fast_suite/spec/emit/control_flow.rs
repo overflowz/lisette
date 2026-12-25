@@ -5775,3 +5775,73 @@ fn test(values: Slice<int>, limit: int) -> int {
 "#;
     assert_emit_snapshot!(input);
 }
+
+#[test]
+fn let_chain_fuses_option_and_go_result_scrutinees() {
+    let input = r#"
+import "go:os"
+
+fn find(flag: bool) -> Option<int> {
+  if flag {
+    Some(1)
+  } else {
+    None
+  }
+}
+
+fn if_chain(flag: bool) -> int {
+  if let Some(value) = find(flag) && value > 0 {
+    value
+  } else {
+    0
+  }
+}
+
+fn result_chain() -> int {
+  if let Ok(dir) = os.Getwd() && dir != "" && let Ok(data) = os.ReadFile("go.mod") {
+    dir.length() + data.length()
+  } else {
+    0
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn let_chain_falls_back_for_nested_patterns_and_internal_results() {
+    let input = r#"
+fn pair(flag: bool) -> Option<(int, int)> {
+  if flag {
+    Some((1, 2))
+  } else {
+    None
+  }
+}
+
+fn result(flag: bool) -> Result<int, string> {
+  if flag {
+    Ok(1)
+  } else {
+    Err("no")
+  }
+}
+
+fn nested_pattern(flag: bool) -> int {
+  if let Some((a, b)) = pair(flag) && a < b {
+    b - a
+  } else {
+    0
+  }
+}
+
+fn internal_result(flag: bool) -> int {
+  if let Ok(value) = result(flag) && value > 0 {
+    value
+  } else {
+    0
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}

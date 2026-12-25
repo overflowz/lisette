@@ -81,7 +81,7 @@ if let Some(user) = users.get(id)
 }
 ```
 
-A chain may start with a boolean expression, such as `if ready && let Some(user) = users.get(id)`. At least one let operand makes it a let chain. Parenthesize boolean operands that use `&&` or `||` inside a `let` scrutinee or chain operand:
+A chain may start with a boolean expression, such as `if ready && let Some(user) = users.get(id)`. At least one let operand makes it a let chain. `||` cannot combine let-chain operands and `let` conditions cannot be wrapped in parentheses. Parenthesize boolean expressions that use `&&` or `||` inside a `let` scrutinee or chain operand:
 
 ```lisette
 if let valid = (a && b) && let Some(value) = values.get(i) {

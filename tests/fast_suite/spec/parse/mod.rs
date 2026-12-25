@@ -3789,3 +3789,17 @@ fn test(flag: bool, value: Option<int>, values: Slice<int>) -> int {
 "#;
     assert_parse_snapshot!(input);
 }
+
+#[test]
+fn let_chain_or_operator_error() {
+    assert_parse_error_snapshot!(
+        "fn test(flag: bool, value: Option<int>) { if flag || let Some(x) = value { let _ = x } }"
+    );
+}
+
+#[test]
+fn let_chain_parenthesized_let_error() {
+    assert_parse_error_snapshot!(
+        "fn test(value: Option<int>) { if (let Some(x) = value) { let _ = x } }"
+    );
+}

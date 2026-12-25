@@ -11,23 +11,23 @@ func test(values []int, limit int) int {
 	total := 0
 scan:
 	for {
-		subject := lisette.SliceGet(values, i)
-		if subject.Tag != lisette.OptionSome {
-			break
-		}
-		value := subject.SomeVal
-		if value > 0 {
-			subject2 := lisette.MakeOptionSome(value * 2)
-			if subject2.Tag != lisette.OptionSome {
-				break
-			}
-			scaled := subject2.SomeVal
-			if scaled < limit {
-				i++
-				if scaled == 6 {
-					continue scan
+		if i >= 0 && i < len(values) {
+			value := values[i]
+			if value > 0 {
+				subject := lisette.MakeOptionSome(value * 2)
+				if subject.Tag != lisette.OptionSome {
+					break
 				}
-				total += scaled
+				scaled := subject.SomeVal
+				if scaled < limit {
+					i++
+					if scaled == 6 {
+						continue scan
+					}
+					total += scaled
+				} else {
+					break
+				}
 			} else {
 				break
 			}

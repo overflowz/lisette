@@ -13,7 +13,7 @@ use syntax::ast::{Expression, IfLetAlternative, Label, LetChainOperand, MatchArm
 use syntax::types::Type;
 
 #[derive(Clone, Copy)]
-enum ChainSuccess<'a> {
+pub(in crate::lowering) enum ChainSuccess<'a> {
     If {
         matched: Option<&'a GoIdentifier>,
         consequence: &'a Expression,
@@ -33,9 +33,16 @@ impl ChainSuccess<'_> {
 }
 
 #[derive(Clone, Copy)]
-enum ChainFailure {
+pub(in crate::lowering) enum ChainFailure {
     Empty,
     BreakLoop,
+}
+
+#[derive(Clone, Copy)]
+pub(in crate::lowering) struct ChainTail<'a> {
+    pub(in crate::lowering) rest: &'a [LetChainOperand],
+    pub(in crate::lowering) success: ChainSuccess<'a>,
+    pub(in crate::lowering) failure: ChainFailure,
 }
 
 struct LetChainStageProvider<'a> {
@@ -148,7 +155,7 @@ impl Planner<'_> {
         }
     }
 
-    fn lower_chain_tail(
+    pub(in crate::lowering) fn lower_chain_tail(
         &mut self,
         operands: &[LetChainOperand],
         success: ChainSuccess<'_>,
@@ -190,6 +197,18 @@ impl Planner<'_> {
                 scrutinee,
                 span,
             } => {
+                if let Some(block) = self.try_lower_fused_let_chain_stage(
+                    pattern,
+                    scrutinee,
+                    ChainTail {
+                        rest,
+                        success,
+                        failure,
+                    },
+                    place,
+                ) {
+                    return block;
+                }
                 let placeholder = Expression::Unit {
                     id: scrutinee.id(),
                     ty: Type::unit(),
@@ -249,7 +268,7 @@ impl Planner<'_> {
         }
     }
 
-    fn lower_chain_failure(&self, failure: ChainFailure) -> LoweredBlock {
+    pub(in crate::lowering) fn lower_chain_failure(&self, failure: ChainFailure) -> LoweredBlock {
         match failure {
             ChainFailure::Empty => LoweredBlock {
                 statements: Vec::new(),

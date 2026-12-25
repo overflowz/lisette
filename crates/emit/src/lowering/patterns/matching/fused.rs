@@ -7,6 +7,7 @@ use crate::lowering::calls::bound_value::{Arms, BoundPair, FailureBody};
 use crate::lowering::calls::call_site::CallSite;
 use crate::lowering::calls::comma_ok::PairPlacement;
 use crate::lowering::calls::predicates::Polarity;
+use crate::lowering::control_flow::let_chains::ChainTail;
 use crate::lowering::planner::queries::PlannerQueries;
 use crate::target::ir::bodies::effect_statement;
 use crate::target::names::source_name::SourceName;
@@ -565,6 +566,64 @@ impl<'p> Planner<'p> {
         (names, guarded_value)
     }
 
+    pub(in crate::lowering) fn try_lower_fused_let_chain_stage(
+        &mut self,
+        pattern: &Pattern,
+        subject: &Expression,
+        tail: ChainTail<'_>,
+        place: &PlacePlan,
+    ) -> Option<LoweredBlock> {
+        let (variant, fields) = prelude_variant(pattern)?;
+        let [field] = fields else {
+            return None;
+        };
+        let binding = field_binding(field)?;
+        match variant {
+            PreludeVariant::Some => {
+                let fuse = self.queries().option_fuse_plan(subject)?;
+                let slot = match binding {
+                    Some(name) => CommaOkValueSlot::Arm(self.arm_value_name(&name.go_name())),
+                    None => CommaOkValueSlot::Unused,
+                };
+                let bound: BoundValue = fuse.bind(self, slot);
+                let payload = bound.payload();
+                let binding = match bound.payload_identifier() {
+                    Some(name) => ArmBinding::alias_at(binding, Some(name)),
+                    None => ArmBinding::copy_at(binding, payload.as_ref()),
+                };
+                let then_body = self.lower_fused_arm_with(&[binding], |this| {
+                    this.lower_chain_tail(tail.rest, tail.success, tail.failure, place)
+                });
+                let else_body = bound.failure_body(|| self.lower_chain_failure(tail.failure));
+                Some(LoweredBlock {
+                    statements: fused_result_statements(bound, Some(then_body), else_body),
+                })
+            }
+            PreludeVariant::Ok => {
+                let fuse = self.queries().result_fuse_plan(subject)?;
+                let slot = match binding {
+                    Some(name) => CommaOkValueSlot::Arm(self.arm_value_name(&name.go_name())),
+                    None => CommaOkValueSlot::Unused,
+                };
+                let bound = fuse.bind(self, slot, None);
+                let payload = bound.payload();
+                let binding = match bound.payload_identifier() {
+                    Some(name) => ArmBinding::alias_at(binding, Some(name)),
+                    None => ArmBinding::copy_at(binding, payload.as_ref()),
+                };
+                let bound = bound.into_value();
+                let then_body = self.lower_fused_arm_with(&[binding], |this| {
+                    this.lower_chain_tail(tail.rest, tail.success, tail.failure, place)
+                });
+                let else_body = bound.failure_body(|| self.lower_chain_failure(tail.failure));
+                Some(LoweredBlock {
+                    statements: fused_result_statements(bound, Some(then_body), else_body),
+                })
+            }
+            PreludeVariant::None | PreludeVariant::Err | PreludeVariant::Partial(_) => None,
+        }
+    }
+
     pub(super) fn try_lower_fused_option_match(
         &mut self,
         subject: &Expression,
@@ -610,6 +669,14 @@ impl<'p> Planner<'p> {
         body: &Expression,
         place: &PlacePlan,
     ) -> LoweredBlock {
+        self.lower_fused_arm_with(bindings, |this| this.lower_block_to_place(body, place))
+    }
+
+    fn lower_fused_arm_with<const N: usize>(
+        &mut self,
+        bindings: &[Option<ArmBinding<'_>>; N],
+        lower: impl FnOnce(&mut Self) -> LoweredBlock,
+    ) -> LoweredBlock {
         self.with_binding_frame(|this| {
             let bound = bindings.each_ref().map(|binding| {
                 binding.as_ref().map(|binding| match binding {
@@ -637,7 +704,7 @@ impl<'p> Planner<'p> {
                 })
             });
 
-            let body_block = this.lower_block_to_place(body, place);
+            let body_block = lower(this);
             let mut statements = Vec::new();
             for (go_name, value) in bound.iter().flatten() {
                 if let Some(value) = value {

@@ -1,0 +1,44 @@
+---
+source: tests/fast_suite/spec/emit/control_flow.rs
+description: "\nimport \"go:os\"\n\nfn find(flag: bool) -> Option<int> {\n  if flag {\n    Some(1)\n  } else {\n    None\n  }\n}\n\nfn if_chain(flag: bool) -> int {\n  if let Some(value) = find(flag) && value > 0 {\n    value\n  } else {\n    0\n  }\n}\n\nfn result_chain() -> int {\n  if let Ok(dir) = os.Getwd() && dir != \"\" && let Ok(data) = os.ReadFile(\"go.mod\") {\n    dir.length() + data.length()\n  } else {\n    0\n  }\n}\n"
+---
+package main
+
+import "os"
+
+func find(flag bool) (int, bool) {
+	if flag {
+		return 1, true
+	}
+	return 0, false
+}
+
+func ifChain(flag bool) int {
+	matched := false
+	if value, ok := find(flag); ok {
+		if value > 0 {
+			matched = true
+			return value
+		}
+	}
+	if !matched {
+		return 0
+	}
+	panic("unreachable")
+}
+
+func resultChain() int {
+	matched := false
+	if dir, err := os.Getwd(); err == nil {
+		if dir != "" {
+			if data, err := os.ReadFile("go.mod"); err == nil {
+				matched = true
+				return len(dir) + len(data)
+			}
+		}
+	}
+	if !matched {
+		return 0
+	}
+	panic("unreachable")
+}
