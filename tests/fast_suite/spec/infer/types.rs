@@ -3762,7 +3762,7 @@ fn go_unstarted_server_client_is_option() {
     import "go:net/http/httptest"
 
     fn main() {
-      let server = httptest.NewUnstartedServer(None)
+      let mut server = httptest.NewUnstartedServer(None)
       fmt.Println(server.Client().Timeout)
     }
         "#,

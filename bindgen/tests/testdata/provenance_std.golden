@@ -68,6 +68,7 @@ bytes.Buffer.ReadString (shared r1):
 bytes.Buffer.UnreadByte (shared r0): 
 bytes.Buffer.WriteTo (shared r1): 
 bytes.Cut: r0<-s r1<-s
+bytes.CutLast: r0<-s r1<-s
 bytes.CutPrefix: r0<-s
 bytes.CutSuffix: r0<-s
 bytes.Fields: r0<-[s]
@@ -223,6 +224,12 @@ crypto/hpke.NewRecipient: r0<-[kdf]
 crypto/hpke.NewSender: r1<-[kdf]
 crypto/hpke.SHAKE128 (shared r0): 
 crypto/hpke.SHAKE256 (shared r0): 
+crypto/mldsa.GenerateKey (shared r1): 
+crypto/mldsa.NewPrivateKey (shared r1): 
+crypto/mldsa.NewPublicKey (shared r1): 
+crypto/mldsa.PrivateKey.Sign (shared r1): 
+crypto/mldsa.PrivateKey.SignDeterministic (shared r1): 
+crypto/mldsa.Verify (shared r0): 
 crypto/rand.Int (opaque r0) (shared r1): r0<-max r0<-rand
 crypto/rand.Prime (opaque r0) (shared r1): r0<-r
 crypto/rsa.DecryptOAEP (shared r1): 
@@ -246,7 +253,7 @@ crypto/sha3.SHA3.AppendBinary: r0<-p
 crypto/sha3.SHA3.Sum: r0<-b
 crypto/sha3.SHAKE.AppendBinary: r0<-p
 crypto/tls.CertificateRequestInfo.Context: r0<-recv
-crypto/tls.CertificateRequestInfo.SupportsCertificate (opaque r0): r0<-c r0<-recv
+crypto/tls.CertificateRequestInfo.SupportsCertificate (opaque r0) (shared r0): r0<-c r0<-recv
 crypto/tls.CertificateVerificationError.Unwrap: r0<-recv
 crypto/tls.CipherSuites (shared r0): 
 crypto/tls.Client (opaque r0) (shared r0): r0<-config r0<-conn
@@ -258,7 +265,7 @@ crypto/tls.Config.DecryptTicket (opaque r0) (shared r0): r0<-cs r0<-identity r0<
 crypto/tls.Config.EncryptTicket (opaque r0 r1) (shared r1): r0<-cs r0<-recv r0<-ss r1<-cs r1<-recv r1<-ss
 crypto/tls.Conn.Close (shared r0): r0<-[recv]
 crypto/tls.Conn.CloseWrite (shared r0): r0<-recv
-crypto/tls.Conn.ConnectionState (opaque r0): r0<-recv
+crypto/tls.Conn.ConnectionState: r0<-[recv]
 crypto/tls.Conn.Handshake (opaque r0): r0<-recv
 crypto/tls.Conn.HandshakeContext (opaque r0): r0<-ctx r0<-recv
 crypto/tls.Conn.NetConn: r0<-recv
@@ -276,10 +283,10 @@ crypto/tls.LoadX509KeyPair (opaque r0 r1) (shared r0 r1):
 crypto/tls.NewLRUClientSessionCache (opaque r0): 
 crypto/tls.NewListener: r0<-[config] r0<-[inner]
 crypto/tls.NewResumptionState: r0<-[state]
-crypto/tls.ParseSessionState (opaque r0 r1) (shared r0): r0<-data r1<-data
+crypto/tls.ParseSessionState (opaque r0 r1) (shared r0 r1): r0<-data r1<-data
 crypto/tls.QUICClient (opaque r0) (shared r0): r0<-config
 crypto/tls.QUICConn.Close: r0<-recv
-crypto/tls.QUICConn.ConnectionState (opaque r0): r0<-recv
+crypto/tls.QUICConn.ConnectionState: r0<-[recv]
 crypto/tls.QUICConn.HandleData: r0<-recv
 crypto/tls.QUICConn.NextEvent (opaque r0): r0<-recv
 crypto/tls.QUICConn.SendSessionTicket (opaque r0) (shared r0): r0<-opts r0<-recv
@@ -287,7 +294,7 @@ crypto/tls.QUICConn.Start: r0<-recv
 crypto/tls.QUICServer (opaque r0) (shared r0): r0<-config
 crypto/tls.Server (opaque r0) (shared r0): r0<-config r0<-conn
 crypto/tls.SessionState.Bytes (opaque r0 r1): r0<-recv r1<-recv
-crypto/tls.X509KeyPair (opaque r0 r1) (shared r0): r0<-certPEMBlock r0<-keyPEMBlock r1<-certPEMBlock r1<-keyPEMBlock
+crypto/tls.X509KeyPair (opaque r0 r1) (shared r0 r1): r0<-certPEMBlock r0<-keyPEMBlock r1<-certPEMBlock r1<-keyPEMBlock
 crypto/x509.CertPool.Clone (opaque r0): r0<-recv
 crypto/x509.CertPool.Subjects: r0<-[recv]
 crypto/x509.Certificate.CheckCRLSignature (shared r0): r0<-[recv]
@@ -310,16 +317,16 @@ crypto/x509.OID.UnmarshalText (shared r0):
 crypto/x509.OIDFromASN1OID (shared r1): 
 crypto/x509.OIDFromInts (shared r1): 
 crypto/x509.ParseCRL (opaque r0): r0<-crlBytes
-crypto/x509.ParseCertificate (opaque r0 r1) (shared r0): r0<-der r1<-der
-crypto/x509.ParseCertificateRequest (opaque r0) (shared r0): r0<-asn1Data
-crypto/x509.ParseCertificates (opaque r0 r1) (shared r0): r0<-der r1<-der
+crypto/x509.ParseCertificate (opaque r0 r1) (shared r0 r1): r0<-der r1<-der
+crypto/x509.ParseCertificateRequest (opaque r0) (shared r0 r1): r0<-asn1Data
+crypto/x509.ParseCertificates (opaque r0 r1) (shared r0 r1): r0<-der r1<-der
 crypto/x509.ParseDERCRL (opaque r0): r0<-derBytes
 crypto/x509.ParseECPrivateKey (opaque r0) (shared r0): r0<-der
 crypto/x509.ParseOID (opaque r0) (shared r1): 
 crypto/x509.ParsePKCS1PrivateKey (opaque r0): r0<-der
 crypto/x509.ParsePKCS1PublicKey (opaque r0): r0<-der
-crypto/x509.ParsePKCS8PrivateKey (opaque r0 r1) (shared r0): r0<-der r1<-der
-crypto/x509.ParsePKIXPublicKey (opaque r0) (shared r0): r0<-derBytes
+crypto/x509.ParsePKCS8PrivateKey (opaque r0 r1) (shared r0 r1): r0<-der r1<-der
+crypto/x509.ParsePKIXPublicKey (opaque r0) (shared r0 r1): r0<-derBytes
 crypto/x509.ParseRevocationList (opaque r0): r0<-der
 crypto/x509.RevocationList.CheckSignatureFrom (shared r0): r0<-[parent]
 crypto/x509.SystemCertPool (opaque r0) (shared r0 r1): 
@@ -334,17 +341,18 @@ database/sql.Conn.PrepareContext (opaque r0) (shared r1): r0<-ctx r0<-recv
 database/sql.Conn.QueryContext (opaque r0) (shared r1): r0<-args r0<-ctx r0<-recv
 database/sql.Conn.QueryRowContext (opaque r0) (shared r0): r0<-args r0<-ctx r0<-recv
 database/sql.Conn.Raw (shared r0): 
+database/sql.ConvertAssign (shared r0): r0<-[dest] r0<-[src]
 database/sql.DB.Begin (opaque r0 r1) (shared r0 r1): r0<-recv r1<-recv
 database/sql.DB.BeginTx (opaque r0 r1) (shared r0 r1): r0<-ctx r0<-opts r0<-recv r1<-ctx r1<-opts r1<-recv
-database/sql.DB.Conn (opaque r0 r1) (shared r1): r0<-ctx r0<-recv r1<-ctx r1<-recv
-database/sql.DB.Exec (opaque r0 r1) (shared r1): r0<-args r0<-recv r1<-args r1<-recv
-database/sql.DB.ExecContext (opaque r0 r1) (shared r1): r0<-args r0<-ctx r0<-recv r1<-args r1<-ctx r1<-recv
+database/sql.DB.Conn (opaque r0 r1) (shared r0 r1): r0<-ctx r0<-recv r1<-ctx r1<-recv
+database/sql.DB.Exec (opaque r0 r1) (shared r0 r1): r0<-args r0<-recv r1<-args r1<-recv
+database/sql.DB.ExecContext (opaque r0 r1) (shared r0 r1): r0<-args r0<-ctx r0<-recv r1<-args r1<-ctx r1<-recv
 database/sql.DB.Ping (opaque r0) (shared r0): r0<-recv
 database/sql.DB.PingContext (opaque r0) (shared r0): r0<-ctx r0<-recv
-database/sql.DB.Prepare (opaque r0 r1) (shared r1): r0<-recv r1<-recv
-database/sql.DB.PrepareContext (opaque r0 r1) (shared r1): r0<-ctx r0<-recv r1<-ctx r1<-recv
-database/sql.DB.Query (opaque r0 r1) (shared r1): r0<-args r0<-recv r1<-args r1<-recv
-database/sql.DB.QueryContext (opaque r0 r1) (shared r1): r0<-args r0<-ctx r0<-recv r1<-args r1<-ctx r1<-recv
+database/sql.DB.Prepare (opaque r0 r1) (shared r0 r1): r0<-recv r1<-recv
+database/sql.DB.PrepareContext (opaque r0 r1) (shared r0 r1): r0<-ctx r0<-recv r1<-ctx r1<-recv
+database/sql.DB.Query (opaque r0 r1) (shared r0 r1): r0<-args r0<-recv r1<-args r1<-recv
+database/sql.DB.QueryContext (opaque r0 r1) (shared r0 r1): r0<-args r0<-ctx r0<-recv r1<-args r1<-ctx r1<-recv
 database/sql.DB.QueryRow (opaque r0) (shared r0): r0<-args r0<-recv
 database/sql.DB.QueryRowContext (opaque r0) (shared r0): r0<-args r0<-ctx r0<-recv
 database/sql.Named: r0<-[value]
@@ -500,21 +508,73 @@ encoding/hex.DecodeString (shared r1):
 encoding/hex.Dumper: r0<-[w]
 encoding/hex.NewDecoder: r0<-[r]
 encoding/hex.NewEncoder: r0<-[w]
-encoding/json.Compact (opaque r0): r0<-dst r0<-src
+encoding/json.Compact (shared r0): 
 encoding/json.Decoder.Buffered: r0<-[recv]
-encoding/json.Decoder.Decode (shared r0): r0<-recv
+encoding/json.Decoder.Decode (opaque r0) (shared r0): r0<-recv r0<-v
 encoding/json.Decoder.Token (shared r1): r1<-recv
-encoding/json.Encoder.Encode (opaque r0): r0<-recv r0<-v
-encoding/json.Indent (opaque r0): r0<-dst r0<-src
-encoding/json.Marshal (opaque r1): r1<-v
-encoding/json.MarshalIndent (opaque r0 r1): r0<-v r1<-v
+encoding/json.DefaultOptionsV1 (shared r0): 
+encoding/json.Encoder.Encode (shared r0): r0<-recv
+encoding/json.Indent (shared r0): 
+encoding/json.Marshal (shared r1): 
+encoding/json.MarshalIndent (shared r1): 
 encoding/json.MarshalerError.Unwrap: r0<-recv
-encoding/json.NewDecoder: r0<-[r]
-encoding/json.NewEncoder: r0<-[w]
+encoding/json.NewDecoder (opaque r0) (shared r0): r0<-r
+encoding/json.NewEncoder (shared r0): r0<-[w]
 encoding/json.Number.Float64 (shared r1): 
 encoding/json.Number.Int64 (shared r1): 
-encoding/json.RawMessage.MarshalJSON: r0<-recv
+encoding/json.Number.MarshalJSONTo (shared r0): r0<-[enc]
+encoding/json.Number.UnmarshalJSONFrom (opaque r0) (shared r0): r0<-dec
 encoding/json.Unmarshal (opaque r0) (shared r0): r0<-data r0<-v
+encoding/json.UnmarshalTypeError.Unwrap: r0<-recv
+encoding/json/jsontext.AppendFloat: r0<-dst
+encoding/json/jsontext.AppendFormat (opaque r0) (shared r1): r0<-dst r0<-opts r0<-src
+encoding/json/jsontext.AppendQuote (shared r1): r0<-dst
+encoding/json/jsontext.AppendUnquote (shared r1): r0<-dst
+encoding/json/jsontext.Bool (shared r0): 
+encoding/json/jsontext.Decoder.Options: r0<-recv
+encoding/json/jsontext.Decoder.ReadToken (shared r0 r1): r0<-[recv] r1<-recv
+encoding/json/jsontext.Decoder.ReadValue (opaque r1) (shared r1): r0<-recv r1<-recv
+encoding/json/jsontext.Decoder.SkipValue (opaque r0) (shared r0): r0<-recv
+encoding/json/jsontext.Decoder.UnreadBuffer: r0<-recv
+encoding/json/jsontext.Encoder.AvailableBuffer: r0<-recv
+encoding/json/jsontext.Encoder.Options: r0<-recv
+encoding/json/jsontext.Encoder.WriteToken (shared r0): 
+encoding/json/jsontext.Encoder.WriteValue (shared r0): 
+encoding/json/jsontext.Float (shared r0): 
+encoding/json/jsontext.Float32 (shared r0): 
+encoding/json/jsontext.Int (shared r0): 
+encoding/json/jsontext.NewDecoder (opaque r0): r0<-opts r0<-r
+encoding/json/jsontext.NewEncoder (opaque r0): r0<-opts r0<-w
+encoding/json/jsontext.String (shared r0): 
+encoding/json/jsontext.SyntacticError.Unwrap: r0<-recv
+encoding/json/jsontext.Token.Clone (shared r0): r0<-[recv]
+encoding/json/jsontext.Token.Float (shared r1): 
+encoding/json/jsontext.Token.Float32 (shared r1): 
+encoding/json/jsontext.Token.Int (shared r1): 
+encoding/json/jsontext.Token.Uint (shared r1): 
+encoding/json/jsontext.Uint (shared r0): 
+encoding/json/jsontext.Value.Canonicalize (shared r0): 
+encoding/json/jsontext.Value.Compact (shared r0): 
+encoding/json/jsontext.Value.Format (shared r0): 
+encoding/json/jsontext.Value.Indent (shared r0): 
+encoding/json/jsontext.Value.MarshalJSON: r0<-recv
+encoding/json/v2.DefaultOptionsV2 (shared r0): 
+encoding/json/v2.JoinMarshalers: r0<-[ms]
+encoding/json/v2.JoinOptions (opaque r0): r0<-srcs
+encoding/json/v2.JoinUnmarshalers: r0<-[us]
+encoding/json/v2.Marshal (shared r1): 
+encoding/json/v2.MarshalEncode (shared r0): 
+encoding/json/v2.MarshalFunc (opaque r0) (shared r0): 
+encoding/json/v2.MarshalToFunc (opaque r0) (shared r0): 
+encoding/json/v2.MarshalWrite (shared r0): 
+encoding/json/v2.SemanticError.Unwrap: r0<-recv
+encoding/json/v2.Unmarshal (opaque r0) (shared r0): r0<-in r0<-opts r0<-out
+encoding/json/v2.UnmarshalDecode (opaque r0) (shared r0): r0<-in r0<-opts r0<-out
+encoding/json/v2.UnmarshalFromFunc (opaque r0) (shared r0): 
+encoding/json/v2.UnmarshalFunc (opaque r0) (shared r0): 
+encoding/json/v2.UnmarshalRead (opaque r0) (shared r0): r0<-in r0<-opts r0<-out
+encoding/json/v2.WithMarshalers: r0<-v
+encoding/json/v2.WithUnmarshalers: r0<-v
 encoding/pem.Decode: r1<-data
 encoding/xml.CopyToken: r0<-t
 encoding/xml.Decoder.Decode (shared r0): r0<-recv
@@ -668,7 +728,7 @@ go/types.Named.Methods (opaque r0) (shared r0): r0<-recv
 go/types.Named.Obj (opaque r0): r0<-recv
 go/types.Named.Origin: r0<-recv
 go/types.Named.TypeArgs: r0<-recv
-go/types.Named.TypeParams (opaque r0): r0<-recv
+go/types.Named.TypeParams: r0<-recv
 go/types.Named.Underlying: r0<-recv
 go/types.NewAlias (opaque r0): r0<-obj r0<-rhs
 go/types.NewArray: r0<-[elem]
@@ -707,9 +767,9 @@ go/types.RelativeTo: r0<-[pkg]
 go/types.Scope.Child: r0<-recv
 go/types.Scope.Children: r0<-[recv]
 go/types.Scope.Innermost: r0<-recv
-go/types.Scope.Insert (opaque r0) (shared r0): r0<-obj r0<-recv
-go/types.Scope.Lookup (opaque r0) (shared r0): r0<-recv
-go/types.Scope.LookupParent (opaque r0 r1) (shared r1): r0<-recv r1<-recv
+go/types.Scope.Insert (opaque r0): r0<-obj r0<-recv
+go/types.Scope.Lookup (opaque r0): r0<-recv
+go/types.Scope.LookupParent (opaque r0 r1): r0<-recv r1<-recv
 go/types.Scope.Parent: r0<-recv
 go/types.Selection.Index: r0<-recv
 go/types.Selection.Obj: r0<-recv
@@ -937,6 +997,7 @@ math/big.Int.Binomial: r0<-recv
 math/big.Int.Bits: r0<-recv
 math/big.Int.Div: r0<-recv
 math/big.Int.DivMod: r0<-recv r1<-m
+math/big.Int.Divide: r0<-recv r1<-r
 math/big.Int.Exp: r0<-recv
 math/big.Int.FillBytes: r0<-buf
 math/big.Int.GCD: r0<-recv
@@ -1198,7 +1259,7 @@ net/http.Server.ServeTLS (opaque r0) (shared r0): r0<-l r0<-recv
 net/http.StripPrefix (opaque r0): r0<-h
 net/http.TimeoutHandler: r0<-[h]
 net/http.Transport.Clone (opaque r0): r0<-recv
-net/http.Transport.NewClientConn (opaque r0 r1) (shared r1): r0<-ctx r0<-recv r1<-ctx r1<-recv
+net/http.Transport.NewClientConn (opaque r0 r1) (shared r0 r1): r0<-ctx r0<-recv r1<-ctx r1<-recv
 net/http.Transport.RoundTrip (opaque r0 r1) (shared r1): r0<-recv r0<-req r1<-recv r1<-req
 net/http/cgi.Request (opaque r0) (shared r0): 
 net/http/cgi.RequestFromMap (opaque r0): r0<-params
@@ -1209,6 +1270,7 @@ net/http/httptest.NewRequest (opaque r0): r0<-body
 net/http/httptest.NewRequestWithContext (opaque r0): r0<-body r0<-ctx
 net/http/httptest.NewServer: r0<-[handler]
 net/http/httptest.NewTLSServer: r0<-[handler]
+net/http/httptest.NewTestServer (opaque r0): r0<-handler r0<-t
 net/http/httptest.NewUnstartedServer: r0<-[handler]
 net/http/httptest.ResponseRecorder.Header: r0<-recv
 net/http/httptest.ResponseRecorder.Result (opaque r0): r0<-recv
@@ -1258,10 +1320,10 @@ net/rpc.DialHTTP (opaque r0 r1) (shared r1):
 net/rpc.DialHTTPPath (opaque r0 r1) (shared r1): 
 net/rpc.NewClient (opaque r0): r0<-conn
 net/rpc.NewClientWithCodec (opaque r0): r0<-codec
-net/rpc/jsonrpc.Dial (opaque r0 r1) (shared r1): 
-net/rpc/jsonrpc.NewClient (opaque r0): r0<-conn
-net/rpc/jsonrpc.NewClientCodec: r0<-[conn]
-net/rpc/jsonrpc.NewServerCodec: r0<-[conn]
+net/rpc/jsonrpc.Dial (opaque r0 r1) (shared r0 r1): 
+net/rpc/jsonrpc.NewClient (opaque r0) (shared r0): r0<-conn
+net/rpc/jsonrpc.NewClientCodec (opaque r0) (shared r0): r0<-conn
+net/rpc/jsonrpc.NewServerCodec (opaque r0) (shared r0): r0<-conn
 net/smtp.Client.Auth (shared r0): r0<-recv
 net/smtp.Client.Data (shared r1): r0<-[recv] r1<-recv
 net/smtp.Client.Hello: r0<-recv
@@ -1271,7 +1333,7 @@ net/smtp.Client.Quit (shared r0): r0<-recv
 net/smtp.Client.Rcpt (shared r0): r0<-recv
 net/smtp.Client.Reset (shared r0): r0<-recv
 net/smtp.Client.StartTLS (shared r0): r0<-recv
-net/smtp.Client.TLSConnectionState (opaque r0): r0<-recv
+net/smtp.Client.TLSConnectionState: r0<-[recv]
 net/smtp.Client.Verify (shared r0): r0<-recv
 net/smtp.Dial (opaque r0 r1) (shared r1): 
 net/smtp.NewClient (opaque r0 r1) (shared r1): r0<-conn r1<-conn
@@ -1397,7 +1459,6 @@ path/filepath.Abs (shared r1):
 path/filepath.Glob (shared r1): 
 path/filepath.Localize (shared r1): 
 path/filepath.Match (shared r1): 
-reflect.MakeSlice: r0<-[typ]
 reflect.Swapper (opaque r0): r0<-slice
 reflect.TypeAssert (opaque r0): 
 reflect.Value.Bytes (opaque r0): 
@@ -1418,8 +1479,6 @@ regexp.Regexp.Copy: r0<-[recv]
 regexp.Regexp.Expand: r0<-dst
 regexp.Regexp.ExpandString: r0<-dst
 regexp.Regexp.Find: r0<-b
-regexp.Regexp.FindAll: r0<-[b]
-regexp.Regexp.FindAllSubmatch: r0<-[b]
 regexp.Regexp.FindSubmatch: r0<-[b]
 regexp.Regexp.SubexpNames: r0<-recv
 regexp/syntax.Compile (opaque r0): r0<-re
@@ -1786,3 +1845,6 @@ unicode/utf16.AppendRune: r0<-a
 unicode/utf8.AppendRune: r0<-p
 unique.Handle.Value: r0<-recv
 unique.Make (opaque r0): r0<-value
+uuid.Parse (shared r1): 
+uuid.UUID.AppendText: r0<-b
+uuid.UUID.UnmarshalText (shared r0): 

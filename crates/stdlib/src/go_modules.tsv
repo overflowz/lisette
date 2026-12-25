@@ -26,6 +26,7 @@ common	crypto/hkdf	crypto/hkdf.d.lis
 common	crypto/hmac	crypto/hmac.d.lis
 common	crypto/hpke	crypto/hpke.d.lis
 common	crypto/md5	crypto/md5.d.lis
+common	crypto/mldsa	crypto/mldsa.d.lis
 common	crypto/mlkem	crypto/mlkem.d.lis
 common	crypto/mlkem/mlkemtest	crypto/mlkem/mlkemtest.d.lis
 common	crypto/pbkdf2	crypto/pbkdf2.d.lis
@@ -60,6 +61,8 @@ common	encoding/csv	encoding/csv.d.lis
 common	encoding/gob	encoding/gob.d.lis
 common	encoding/hex	encoding/hex.d.lis
 common	encoding/json	encoding/json.d.lis
+common	encoding/json/jsontext	encoding/json/jsontext.d.lis
+common	encoding/json/v2	encoding/json/v2.d.lis
 common	encoding/pem	encoding/pem.d.lis
 common	encoding/xml	encoding/xml.d.lis
 common	errors	errors.d.lis
@@ -194,4 +197,5 @@ common	unicode/utf16	unicode/utf16.d.lis
 common	unicode/utf8	unicode/utf8.d.lis
 common	unique	unique.d.lis
 common	unsafe	unsafe.d.lis
+common	uuid	uuid.d.lis
 common	weak	weak.d.lis
