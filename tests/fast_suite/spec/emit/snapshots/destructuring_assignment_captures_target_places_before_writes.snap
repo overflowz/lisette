@@ -1,0 +1,110 @@
+---
+source: tests/fast_suite/spec/emit/destructuring.rs
+description: "\nstruct Box { v: int }\nstruct Holder { r: mut Ref<Box> }\n\nstruct Counter { n: int }\n\nfn checked_idx(counter: mut Ref<Counter>, expected: int, value: int) -> int {\n  if counter.n != expected {\n    panic(\"target operands were not evaluated left to right\")\n  }\n  counter.n += 1\n  value\n}\n\nfn checked_rhs(counter: mut Ref<Counter>, expected: int, value: int) -> int {\n  if counter.n != expected {\n    panic(\"right-hand side was not evaluated after target operands\")\n  }\n  counter.n += 1\n  value\n}\n\nfn main() {\n  let mut i = 0\n  let mut arr = [5, 6, 7]\n  (i, arr[i]) = (1, 0)\n  if i != 1 || arr[0] != 0 {\n    panic(\"aliased target index used the written value\")\n  }\n\n  let mut index = 0\n  let mut other = [10, 20, 30]\n  let mut a = 0\n  let mut position = 0\n  (position, (other[index], position), a) = (1, (99, 2), 3)\n  if position != 2 || other[0] != 99 || a != 3 {\n    panic(\"nested target places were not captured before writes\")\n  }\n\n  let mut b1 = Box { v: 1 }\n  let mut b2 = Box { v: 2 }\n  let mut h = Holder { r: &b1 }\n  (h.r, h.r.v) = (&b2, 10)\n  if b1.v != 10 || b2.v != 2 || h.r.v != 2 {\n    panic(\"reference field receiver was not captured\")\n  }\n\n  let replacement = Box { v: 9 }\n  let mut p = &b1\n  (p, p.*) = (&b2, replacement)\n  if b1.v != 9 || b2.v != 2 || p.v != 2 {\n    panic(\"reference target was not captured\")\n  }\n\n  let mut counter = Counter { n: 0 }\n  let mut middle = 0\n  let mut target_arr = [0, 0, 0]\n  (\n    target_arr[checked_idx(&counter, 0, 0)],\n    middle,\n    target_arr[checked_idx(&counter, 1, 2)],\n  ) = (\n    checked_rhs(&counter, 2, 5),\n    checked_rhs(&counter, 3, 6),\n    checked_rhs(&counter, 4, 7),\n  )\n  if middle != 6 || target_arr[0] != 5 || target_arr[2] != 7 {\n    panic(\"destructuring write results changed\")\n  }\n\n  let mut discarded = Counter { n: 0 }\n  (_, _) = (\n    checked_rhs(&discarded, 0, 1),\n    checked_rhs(&discarded, 1, 2),\n  )\n  if discarded.n != 2 {\n    panic(\"all-wildcard destructuring did not evaluate the right-hand side once\")\n  }\n}\n"
+---
+package main
+
+import lisette "github.com/ivov/lisette/prelude"
+
+type box struct {
+	v int
+}
+
+type holder struct {
+	r *box
+}
+
+type counter struct {
+	n int
+}
+
+func checkedIdx(counter *counter, expected, value int) int {
+	if counter.n != expected {
+		panic("target operands were not evaluated left to right")
+	}
+	counter.n++
+	return value
+}
+
+func checkedRhs(counter *counter, expected, value int) int {
+	if counter.n != expected {
+		panic("right-hand side was not evaluated after target operands")
+	}
+	counter.n++
+	return value
+}
+
+func main() {
+	i := 0
+	arr := []int{5, 6, 7}
+	base := arr
+	idx := i
+	rhs := lisette.Tuple2[int, int]{First: 1, Second: 0}
+	i = rhs.First
+	base[idx] = rhs.Second
+	if i != 1 || arr[0] != 0 {
+		panic("aliased target index used the written value")
+	}
+	index := 0
+	other := []int{10, 20, 30}
+	a := 0
+	position := 0
+	base2 := other
+	rhs2 := lisette.Tuple3[int, lisette.Tuple2[int, int], int]{
+		First:  1,
+		Second: lisette.Tuple2[int, int]{First: 99, Second: 2},
+		Third:  3,
+	}
+	position = rhs2.First
+	base2[index] = rhs2.Second.First
+	position = rhs2.Second.Second
+	a = rhs2.Third
+	if position != 2 || other[0] != 99 || a != 3 {
+		panic("nested target places were not captured before writes")
+	}
+	b1 := box{v: 1}
+	b2 := box{v: 2}
+	h := holder{r: &b1}
+	ref := h.r
+	rhs3 := lisette.Tuple2[*box, int]{First: &b2, Second: 10}
+	h.r = rhs3.First
+	ref.v = rhs3.Second
+	if b1.v != 10 || b2.v != 2 || h.r.v != 2 {
+		panic("reference field receiver was not captured")
+	}
+	replacement := box{v: 9}
+	p := &b1
+	ref2 := p
+	rhs4 := lisette.Tuple2[*box, box]{First: &b2, Second: replacement}
+	p = rhs4.First
+	*ref2 = rhs4.Second
+	if b1.v != 9 || b2.v != 2 || p.v != 2 {
+		panic("reference target was not captured")
+	}
+	counter2 := counter{n: 0}
+	middle := 0
+	targetArr := []int{0, 0, 0}
+	base3 := targetArr
+	idx2 := checkedIdx(&counter2, 0, 0)
+	base4 := targetArr
+	idx3 := checkedIdx(&counter2, 1, 2)
+	rhs5 := lisette.Tuple3[int, int, int]{
+		First:  checkedRhs(&counter2, 2, 5),
+		Second: checkedRhs(&counter2, 3, 6),
+		Third:  checkedRhs(&counter2, 4, 7),
+	}
+	base3[idx2] = rhs5.First
+	middle = rhs5.Second
+	base4[idx3] = rhs5.Third
+	if middle != 6 || targetArr[0] != 5 || targetArr[2] != 7 {
+		panic("destructuring write results changed")
+	}
+	discarded := counter{n: 0}
+	_ = lisette.Tuple2[int, int]{
+		First:  checkedRhs(&discarded, 0, 1),
+		Second: checkedRhs(&discarded, 1, 2),
+	}
+	if discarded.n != 2 {
+		panic("all-wildcard destructuring did not evaluate the right-hand side once")
+	}
+}

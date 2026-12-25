@@ -81,6 +81,10 @@ impl LaterOperands {
             .union(setup_effects(operand.setup()))
             .union(operand.effects());
     }
+
+    pub(in crate::lowering) fn include_effects(&mut self, effects: Effects) {
+        self.before = self.before.union(effects);
+    }
 }
 
 pub(in crate::lowering) struct SequencedArray<const N: usize> {

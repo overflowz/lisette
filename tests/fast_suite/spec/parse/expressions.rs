@@ -43,6 +43,22 @@ fn compound_assignment_stores_only_the_rhs() {
 }
 
 #[test]
+fn compound_assignment_rejects_destructuring_target() {
+    let result = build_ast(
+        "fn f() {\n  let mut a = 0\n  let mut b = 0\n  (a, b) += (1, 2)\n}",
+        0,
+    );
+    assert!(
+        result
+            .errors
+            .iter()
+            .any(|error| error.code == "parse.invalid_assignment_target"),
+        "{:?}",
+        result.errors
+    );
+}
+
+#[test]
 fn function_type_annotation_captures_per_param_writability() {
     let result = build_ast("fn run(action: fn(mut Bar, Baz) -> ()) {}", 0);
     assert!(result.errors.is_empty(), "{:?}", result.errors);

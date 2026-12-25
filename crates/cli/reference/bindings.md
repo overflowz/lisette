@@ -117,7 +117,7 @@ let { x, y } = p
 
 ## Destructuring assignment
 
-A destructuring assignment unpacks a value into existing mutable places. The right-hand side is evaluated once before any target is assigned, so swapping works without a temporary:
+A destructuring assignment unpacks a value into existing mutable places. Target places are captured from left to right, then the right-hand side is evaluated once before any target is assigned, so swapping and aliasing work without a temporary:
 
 ```lisette
 let mut a = 1

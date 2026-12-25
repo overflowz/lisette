@@ -17,6 +17,7 @@ use crate::target::ir::bodies::with_setup;
 use crate::target::ir::bodies::{
     AssignForm, CompoundKind, LoweredStatement, Statement, assign, define,
 };
+use crate::target::ir::evaluation::Effects;
 use crate::target::ir::go_expression::GoExpressionNode;
 use crate::target::ir::values::GoExpression;
 use crate::target::names::go_name::{self, GoExport, MemberSpelling};
@@ -33,6 +34,7 @@ use syntax::types::{Type, TypeKind};
 #[derive(Clone, Copy)]
 pub(in crate::lowering) struct PlaceOrdering<'a> {
     right_hand_side: Option<&'a ValuePlan>,
+    later_effects: Option<Effects>,
     read_twice: bool,
 }
 
@@ -40,6 +42,7 @@ impl<'a> PlaceOrdering<'a> {
     pub(in crate::lowering) fn before(right_hand_side: &'a ValuePlan) -> Self {
         Self {
             right_hand_side: Some(right_hand_side),
+            later_effects: None,
             read_twice: false,
         }
     }
@@ -47,6 +50,15 @@ impl<'a> PlaceOrdering<'a> {
     pub(in crate::lowering) fn alone() -> Self {
         Self {
             right_hand_side: None,
+            later_effects: None,
+            read_twice: false,
+        }
+    }
+
+    pub(in crate::lowering) fn capturing() -> Self {
+        Self {
+            right_hand_side: None,
+            later_effects: Some(Effects::anything()),
             read_twice: false,
         }
     }
@@ -58,11 +70,20 @@ impl<'a> PlaceOrdering<'a> {
         }
     }
 
+    fn captures_target_places(self) -> bool {
+        self.later_effects.is_some()
+    }
+
     fn later(self) -> LaterOperands {
-        self.right_hand_side
+        let mut later = self
+            .right_hand_side
             .map_or_else(LaterOperands::default, |value| {
                 LaterOperands::sequenced(value.setup(), value.effects())
-            })
+            });
+        if let Some(effects) = self.later_effects {
+            later.include_effects(effects);
+        }
+        later
     }
 
     fn pins(self, plan: &ValuePlan) -> bool {
@@ -109,51 +130,98 @@ impl Planner<'_> {
             statements.extend(self.lower_never_value(value));
             return statements;
         }
-        if !destructuring_target_has_place(target) {
+        let source_ty = value.get_type();
+        let leaves = self.destructuring_target_leaves(target, &source_ty);
+        if leaves.is_empty() {
             return self.lower_discard_value(value);
         }
-        let plan = self.plan_composite_value(value, ExpressionContext::value());
-        let (mut statements, rhs) = plan.into_parts();
-        let local = self.hoist_temp(&mut statements, "rhs", rhs);
-        let source = GoExpression::identifier(local);
-        let source_ty = value.get_type();
-        self.lower_destructuring_target(&mut statements, target, source, &source_ty);
+
+        let rhs_plan = self.plan_composite_value(value, ExpressionContext::value());
+        let (mut rhs_setup, rhs) = rhs_plan.into_parts();
+        let mut capture_setup = Vec::new();
+        let mut places = Vec::with_capacity(leaves.len());
+        for leaf in &leaves {
+            let mut setup = Vec::new();
+            let place = self.plan_place(&mut setup, leaf.target, PlaceOrdering::capturing());
+            capture_setup.extend(setup);
+            places.push(place);
+        }
+
+        let rhs_local = self.hoist_temp(&mut rhs_setup, "rhs", rhs);
+        let source = GoExpression::identifier(rhs_local);
+        let precompute = leaves.len() > 1;
+        let mut conversion_setup = Vec::new();
+        let mut writes = Vec::with_capacity(leaves.len());
+        for (leaf, place) in leaves.iter().zip(places) {
+            let component = destructuring_component(&source, &leaf.path);
+            let converted = self.prepare_destructuring_value(
+                leaf.target,
+                component,
+                &leaf.source_ty,
+                &mut conversion_setup,
+                precompute,
+            );
+            writes.push(assign(place, converted));
+        }
+
+        let mut statements = capture_setup;
+        statements.append(&mut rhs_setup);
+        statements.extend(conversion_setup);
+        statements.extend(writes);
         statements
     }
 
-    fn lower_destructuring_target(
-        &mut self,
-        setup: &mut Vec<Statement>,
-        target: &Expression,
-        source: GoExpression,
+    fn destructuring_target_leaves<'e>(
+        &self,
+        target: &'e Expression,
         source_ty: &Type,
+    ) -> Vec<DestructuringLeaf<'e>> {
+        let mut leaves = Vec::new();
+        let mut path = Vec::new();
+        self.collect_destructuring_leaves(target, source_ty, &mut path, &mut leaves);
+        leaves
+    }
+
+    fn collect_destructuring_leaves<'e>(
+        &self,
+        target: &'e Expression,
+        source_ty: &Type,
+        path: &mut Vec<DestructuringProjection>,
+        leaves: &mut Vec<DestructuringLeaf<'e>>,
     ) {
         if is_placeholder_target(target) {
             return;
         }
-        if let Expression::Tuple { elements, .. } = target {
-            let component_types = if let TypeKind::Tuple(types) = source_ty.kind() {
+        if let Expression::Tuple { elements, ty, .. } = target {
+            let source_shape = source_ty.receiver_shape();
+            let component_types = if let TypeKind::Tuple(types) = source_shape.kind() {
+                types.clone()
+            } else if let TypeKind::Tuple(types) = ty.kind() {
                 types.clone()
             } else {
-                elements.iter().map(Expression::get_type).collect()
+                Vec::new()
             };
             for (index, element) in elements.iter().enumerate() {
-                let component =
-                    GoExpression::selector(source.clone(), go_name::tuple_field(index).to_string());
                 let component_ty = component_types
                     .get(index)
                     .cloned()
                     .unwrap_or_else(|| element.get_type());
-                self.lower_destructuring_target(setup, element, component, &component_ty);
+                path.push(DestructuringProjection::TupleField(index));
+                self.collect_destructuring_leaves(element, &component_ty, path, leaves);
+                path.pop();
             }
             return;
         }
         if let Expression::Literal {
             literal: Literal::Slice(elements),
+            ty,
             ..
         } = target
         {
-            let element_ty = if let TypeKind::Array { element, .. } = source_ty.kind() {
+            let source_shape = source_ty.receiver_shape();
+            let element_ty = if let TypeKind::Array { element, .. } = source_shape.kind() {
+                element.as_ref().clone()
+            } else if let TypeKind::Array { element, .. } = ty.kind() {
                 element.as_ref().clone()
             } else {
                 elements
@@ -162,39 +230,74 @@ impl Planner<'_> {
                     .unwrap_or_else(Type::unit)
             };
             for (index, element) in elements.iter().enumerate() {
-                let component =
-                    GoExpression::index(source.clone(), GoExpression::integer(index as i128));
-                self.lower_destructuring_target(setup, element, component, &element_ty);
+                path.push(DestructuringProjection::ArrayElement(index));
+                self.collect_destructuring_leaves(element, &element_ty, path, leaves);
+                path.pop();
             }
             return;
         }
         if let Expression::StructCall {
-            field_assignments, ..
+            field_assignments,
+            ty,
+            ..
         } = target
         {
             for field in field_assignments {
-                let go_field =
-                    self.facts
-                        .struct_field_go_name(source_ty, &field.name, GoExport::Unexported);
-                let component = GoExpression::selector(source.clone(), go_field);
-                let component_ty = field.value.get_type();
-                self.lower_destructuring_target(setup, &field.value, component, &component_ty);
+                let (component_ty, go_name) = self
+                    .destructuring_struct_field(source_ty, &field.name)
+                    .or_else(|| self.destructuring_struct_field(ty, &field.name))
+                    .unwrap_or_else(|| {
+                        (
+                            field.value.get_type(),
+                            self.facts.struct_field_go_name(
+                                source_ty,
+                                &field.name,
+                                GoExport::Unexported,
+                            ),
+                        )
+                    });
+                path.push(DestructuringProjection::StructField(go_name));
+                self.collect_destructuring_leaves(&field.value, &component_ty, path, leaves);
+                path.pop();
             }
             return;
         }
-        self.lower_extracted_destructuring_assignment(setup, target, source, source_ty);
+        if Place::of(&self.facts, target).is_place() {
+            leaves.push(DestructuringLeaf {
+                target,
+                path: path.clone(),
+                source_ty: source_ty.clone(),
+            });
+        }
     }
 
-    fn lower_extracted_destructuring_assignment(
-        &mut self,
-        setup: &mut Vec<Statement>,
-        target: &Expression,
-        source: GoExpression,
-        source_ty: &Type,
-    ) {
-        if !Place::of(&self.facts, target).is_place() {
-            return;
+    fn destructuring_struct_field(&self, ty: &Type, name: &str) -> Option<(Type, String)> {
+        let go_name = self
+            .facts
+            .struct_field_go_name(ty, name, GoExport::Unexported);
+        let shape_ty = ty.receiver_shape();
+        if let TypeKind::Struct(shape) = shape_ty.kind() {
+            let field = shape
+                .fields
+                .iter()
+                .find(|field| field.name.as_str() == name)?;
+            return Some((field.ty.clone(), go_name));
         }
+        let fields = self.facts.struct_fields(&shape_ty)?;
+        let (_, selection) = fields
+            .into_iter()
+            .find(|(field_name, _)| field_name.as_str() == name)?;
+        Some((selection.field_ty(), go_name))
+    }
+
+    fn prepare_destructuring_value(
+        &mut self,
+        target: &Expression,
+        component: GoExpression,
+        source_ty: &Type,
+        setup: &mut Vec<Statement>,
+        precompute: bool,
+    ) -> GoExpression {
         let go_field_slot = self
             .queries()
             .go_place_layout(target)
@@ -212,12 +315,17 @@ impl Planner<'_> {
         };
         let source_layout = self.facts.value_layout(source_ty, SlotOrigin::Lisette);
         let conversion = CoercionPlan::change(&self.queries(), &source_layout, &function_target);
-        let (mut capture, target_place) =
-            self.capture_assignment_target(target, PlaceOrdering::alone());
-        let (conversion_setup, converted) = conversion.lower(self, source);
-        capture.extend(conversion_setup);
-        setup.extend(capture);
-        setup.push(assign(target_place, converted));
+        let identity = conversion.is_identity();
+        let (conversion_setup, converted) = conversion.lower(self, component);
+        setup.extend(conversion_setup);
+        if precompute
+            && !identity
+            && (converted.effects().must_evaluate_once() || converted.effects().panics_or_blocks())
+        {
+            let local = self.hoist_temp(setup, "value", converted);
+            return GoExpression::identifier(local);
+        }
+        converted
     }
 
     fn lower_destructuring_target_operands(
@@ -503,9 +611,11 @@ impl Planner<'_> {
         let elided_deref = base
             .deref_inner()
             .filter(|inner| !inner.get_type().points_to_ref());
+        let reads_reference = reads_through_reference(base)
+            || (ordering.captures_target_places() && base.get_type().is_ref());
         let base_value = if let Some(inner) = elided_deref {
             self.place_operand(setup, inner, "ref", ordering)
-        } else if reads_through_reference(base) || !Place::of(&self.facts, base).is_place() {
+        } else if reads_reference || !Place::of(&self.facts, base).is_place() {
             self.place_operand(setup, base, "ref", ordering)
         } else {
             self.plan_place(setup, base, ordering)
@@ -740,26 +850,38 @@ fn is_placeholder_target(target: &Expression) -> bool {
     matches!(target, Expression::Identifier { value, .. } if value == "_")
 }
 
-fn destructuring_target_has_place(target: &Expression) -> bool {
-    if let Expression::Tuple { elements, .. } = target {
-        return elements.iter().any(destructuring_target_has_place);
+#[derive(Clone)]
+enum DestructuringProjection {
+    TupleField(usize),
+    ArrayElement(usize),
+    StructField(String),
+}
+
+struct DestructuringLeaf<'e> {
+    target: &'e Expression,
+    path: Vec<DestructuringProjection>,
+    source_ty: Type,
+}
+
+fn destructuring_component(
+    source: &GoExpression,
+    path: &[DestructuringProjection],
+) -> GoExpression {
+    let mut component = source.clone();
+    for projection in path {
+        component = match projection {
+            DestructuringProjection::TupleField(index) => {
+                GoExpression::selector(component, go_name::tuple_field(*index).to_string())
+            }
+            DestructuringProjection::ArrayElement(index) => {
+                GoExpression::index(component, GoExpression::integer(*index as i128))
+            }
+            DestructuringProjection::StructField(field) => {
+                GoExpression::selector(component, field.clone())
+            }
+        };
     }
-    if let Expression::Literal {
-        literal: Literal::Slice(elements),
-        ..
-    } = target
-    {
-        return elements.iter().any(destructuring_target_has_place);
-    }
-    if let Expression::StructCall {
-        field_assignments, ..
-    } = target
-    {
-        return field_assignments
-            .iter()
-            .any(|field| destructuring_target_has_place(&field.value));
-    }
-    !is_placeholder_target(target)
+    component
 }
 
 fn clone_layers_convert<'a>(
