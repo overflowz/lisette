@@ -1,6 +1,7 @@
 mod arrays;
 mod concurrency;
 mod control_flow;
+mod destructuring;
 mod expressions;
 mod functions;
 mod go_interface_adapter;

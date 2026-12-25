@@ -222,7 +222,7 @@ The `as` operator [converts](/docs/types/#type-conversion) between numeric types
 
 ## Assignment operators
 
-`=` assigns to a mutable target.
+`=` assigns to a mutable target, including destructuring assignments such as `(a, b) = (b, a)`. See [Destructuring assignment](/docs/bindings/#destructuring-assignment).
 
 ```lisette
 let mut name = "Alice"

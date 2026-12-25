@@ -1,0 +1,19 @@
+---
+source: tests/fast_suite/spec/format/mod.rs
+description: "struct Rect { width: int, height: int }\n\nfn area({ width, height }: Rect) -> int {\n  width * height\n}\n\nfn main() {\n  let mut a = 1\n  let mut b = 2\n  (a, b) = (b, a)\n  let r = Rect { width: 3, height: 4 }\n  let { width, height } = r\n  Rect { width: a, height: b } = r\n  let _ = area(r) + width + height\n}\n"
+---
+struct Rect { width: int, height: int }
+
+fn area({ width, height }: Rect) -> int {
+  width * height
+}
+
+fn main() {
+  let mut a = 1
+  let mut b = 2
+  (a, b) = (b, a)
+  let r = Rect { width: 3, height: 4 }
+  let { width, height } = r
+  Rect { width: a, height: b } = r
+  let _ = area(r) + width + height
+}

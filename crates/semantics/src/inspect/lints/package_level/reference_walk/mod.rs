@@ -17,7 +17,8 @@ use syntax::types::{Symbol, Type, TypeKind, unqualified_name};
 use super::reference_graph::{PackageItemId, ReferenceGraph};
 
 use accesses::{
-    mark_local_variant_used, walk_call, walk_dot_access, walk_identifier, walk_struct_call,
+    mark_local_variant_used, mark_struct_assignment_target_fields_used, walk_call, walk_dot_access,
+    walk_identifier, walk_struct_call,
 };
 use control_flow::{walk_lambda, walk_let, walk_select};
 use items::{walk_const, walk_function, walk_impl_block, walk_type_declaration};
@@ -155,6 +156,10 @@ pub(super) fn walk_expression(
         Expression::StructCall { .. } => {
             walk_struct_call(package, expression, graph, alias_map, enclosing_item);
             return;
+        }
+
+        Expression::Assignment { target, .. } => {
+            mark_struct_assignment_target_fields_used(graph, target);
         }
 
         Expression::DotAccess { .. } => {

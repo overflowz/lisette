@@ -68,9 +68,16 @@ pub(super) fn walk_pattern(
                 walk_pattern(package, f, graph, alias_map, enclosing_item);
             }
         }
-        Pattern::AnonymousStruct { fields, .. } => {
+        Pattern::AnonymousStruct { fields, ty, .. } => {
+            let struct_name = qualified_type_name(ty);
             for field in fields {
                 walk_pattern(package, &field.value, graph, alias_map, enclosing_item);
+                if let Some(struct_name) = &struct_name {
+                    graph.mark_struct_field_used(StructFieldId::new(
+                        struct_name.as_str(),
+                        &field.name,
+                    ));
+                }
             }
         }
         Pattern::Struct {

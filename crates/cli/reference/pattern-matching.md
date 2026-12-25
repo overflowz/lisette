@@ -132,6 +132,8 @@ fn locate(point: Point) -> string {
 }
 ```
 
+When the scrutinee type is known, `{ ... }` is shorthand for the same field pattern, for example `{ x, y } => ...`.
+
 Use `..` to ignore remaining fields:
 
 ```lisette

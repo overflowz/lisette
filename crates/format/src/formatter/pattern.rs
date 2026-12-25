@@ -77,8 +77,12 @@ impl<'a> Formatter<'a> {
             }
 
             Pattern::AnonymousStruct {
-                fields, rest, span, ..
-            } => self.anonymous_struct_pattern(fields, *rest, *span),
+                fields,
+                rest,
+                keyword,
+                span,
+                ..
+            } => self.anonymous_struct_pattern(fields, *rest, *span, *keyword),
 
             Pattern::Tuple { elements, span, .. } => {
                 let entries = self.pattern_entries(elements);
@@ -116,15 +120,21 @@ impl<'a> Formatter<'a> {
         fields: &'a [StructFieldPattern],
         rest: bool,
         span: Span,
+        keyword: bool,
     ) -> Document<'a> {
         if fields.is_empty() && !rest {
-            return self.empty_delimited(Document::str("struct"), " {", "}", " {}", span.end());
+            return if keyword {
+                self.empty_delimited(Document::str("struct"), " {", "}", " {}", span.end())
+            } else {
+                self.empty_delimited(Document::str(""), "{", "}", "{}", span.end())
+            };
         }
         let mut entries = self.struct_field_entries(fields);
         if rest {
             self.push_rest_entry(&mut entries, &span);
         }
-        self.delimited(Document::str("struct {"), " ", "}", entries, span.end())
+        let prefix = if keyword { "struct {" } else { "{" };
+        self.delimited(Document::str(prefix), " ", "}", entries, span.end())
     }
 
     fn slice_pattern(

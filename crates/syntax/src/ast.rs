@@ -587,6 +587,7 @@ pub enum Pattern {
     AnonymousStruct {
         fields: Vec<StructFieldPattern>,
         rest: bool,
+        keyword: bool,
         ty: Type,
         span: Span,
     },
@@ -749,7 +750,7 @@ fn expand_struct_pattern<'a>(
     pattern: &'a Pattern,
     split: &impl Fn(&Pattern) -> bool,
 ) -> Vec<OrExpansion<'a>> {
-    let (fields, naming, rest, ty, span) = match pattern {
+    let (fields, naming, rest, keyword, ty, span) = match pattern {
         Pattern::Struct {
             identifier,
             fields,
@@ -757,13 +758,21 @@ fn expand_struct_pattern<'a>(
             resolution,
             ty,
             span,
-        } => (fields, Some((identifier, resolution)), *rest, ty, *span),
+        } => (
+            fields,
+            Some((identifier, resolution)),
+            *rest,
+            true,
+            ty,
+            *span,
+        ),
         Pattern::AnonymousStruct {
             fields,
             rest,
+            keyword,
             ty,
             span,
-        } => (fields, None, *rest, ty, *span),
+        } => (fields, None, *rest, *keyword, ty, *span),
         _ => unreachable!("expand_struct_pattern called with non-struct pattern"),
     };
     expand_children(
@@ -792,6 +801,7 @@ fn expand_struct_pattern<'a>(
                 None => Pattern::AnonymousStruct {
                     fields,
                     rest,
+                    keyword,
                     ty: ty.clone(),
                     span,
                 },

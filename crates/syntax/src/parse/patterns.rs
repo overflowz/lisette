@@ -159,6 +159,8 @@ impl<'source> Parser<'source> {
 
             LeftSquareBracket => self.parse_slice_pattern(),
 
+            LeftCurlyBrace => self.parse_bare_struct_pattern(),
+
             Identifier => self.parse_identifier_based_pattern(),
 
             Minus => self.parse_negative_pattern(),
@@ -547,6 +549,19 @@ impl<'source> Parser<'source> {
         Pattern::AnonymousStruct {
             fields,
             rest,
+            keyword: true,
+            ty: Type::uninferred(),
+            span: self.span_from_offset(start.byte_offset),
+        }
+    }
+
+    fn parse_bare_struct_pattern(&mut self) -> Pattern {
+        let start = self.current_token();
+        let (fields, rest) = self.parse_struct_pattern_fields();
+        Pattern::AnonymousStruct {
+            fields,
+            rest,
+            keyword: false,
             ty: Type::uninferred(),
             span: self.span_from_offset(start.byte_offset),
         }
@@ -954,6 +969,7 @@ impl<'source> Parser<'source> {
                 | Char
                 | LeftParen
                 | LeftSquareBracket
+                | LeftCurlyBrace
                 | Identifier
                 | Minus
         )

@@ -1,0 +1,21 @@
+---
+source: tests/fast_suite/spec/emit/destructuring.rs
+description: "\nstruct Rect { width: int, height: int }\n\nfn area({ width, height }: Rect) -> int {\n  width * height\n}\n\nfn main() {\n  let r = Rect { width: 3, height: 4 }\n  let _ = area(r)\n}\n"
+---
+package main
+
+type rect struct {
+	width  int
+	height int
+}
+
+func area(arg rect) int {
+	width := arg.width
+	height := arg.height
+	return width * height
+}
+
+func main() {
+	r := rect{width: 3, height: 4}
+	area(r)
+}

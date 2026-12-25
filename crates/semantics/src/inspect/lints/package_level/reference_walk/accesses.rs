@@ -3,7 +3,7 @@ use rustc_hash::FxHashSet;
 
 use crate::types::promotion::{MemberKind, SelectorResolution};
 use syntax::ast::{
-    Expression, OwnerName, StructCallResolution, StructFieldAssignment, StructSpread,
+    Expression, Literal, OwnerName, StructCallResolution, StructFieldAssignment, StructSpread,
 };
 use syntax::program::{DefinitionBody, Package};
 use syntax::resolution::DotAccessResolution;
@@ -188,6 +188,41 @@ pub(super) fn walk_struct_call(
 
     if let Some(ty_name) = spread_ty.and_then(|ty| qualified_type_name(&ty)) {
         mark_unassigned_fields_used(package, graph, &ty_name, field_assignments);
+    }
+}
+
+pub(super) fn mark_struct_assignment_target_fields_used(
+    graph: &mut ReferenceGraph,
+    target: &Expression,
+) {
+    match target {
+        Expression::StructCall {
+            field_assignments,
+            ty,
+            ..
+        } => {
+            if let Some(struct_name) = qualified_type_name(ty) {
+                for field in field_assignments {
+                    graph.mark_struct_field_used(StructFieldId::new(
+                        struct_name.as_str(),
+                        &field.name,
+                    ));
+                }
+            }
+            for field in field_assignments {
+                mark_struct_assignment_target_fields_used(graph, &field.value);
+            }
+        }
+        Expression::Tuple { elements, .. }
+        | Expression::Literal {
+            literal: Literal::Slice(elements),
+            ..
+        } => {
+            for element in elements {
+                mark_struct_assignment_target_fields_used(graph, element);
+            }
+        }
+        _ => {}
     }
 }
 

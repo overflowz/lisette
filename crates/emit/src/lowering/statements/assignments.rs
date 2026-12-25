@@ -4,6 +4,7 @@ use crate::lookup::facts::queries::native_kind;
 use crate::lookup::facts::queries::{is_clone_container, is_order_sensitive};
 use crate::lookup::facts::value_layout::ValueLayout;
 use crate::lookup::state::bindings::BindingValue;
+use crate::lowering::abi::coercion_plan::CoercionPlan;
 use crate::lowering::abi::slot_conversion::{SlotConversion, SlotTarget};
 use crate::lowering::calls::split_native_receiver;
 use crate::lowering::expressions::access::dot_access_site::DotAccessSite;
@@ -13,10 +14,12 @@ use crate::lowering::planner::queries::PlannerQueries;
 use crate::lowering::value_plans::context::ExpressionContext;
 use crate::lowering::value_plans::value_plan::ValuePlan;
 use crate::target::ir::bodies::with_setup;
-use crate::target::ir::bodies::{AssignForm, CompoundKind, LoweredStatement, Statement, define};
+use crate::target::ir::bodies::{
+    AssignForm, CompoundKind, LoweredStatement, Statement, assign, define,
+};
 use crate::target::ir::go_expression::GoExpressionNode;
 use crate::target::ir::values::GoExpression;
-use crate::target::names::go_name::MemberSpelling;
+use crate::target::names::go_name::{self, GoExport, MemberSpelling};
 use syntax::EcoString;
 use syntax::ast::Literal;
 use syntax::ast::{BinaryOperator, Expression, IdentifierResolution, UnaryOperator};
@@ -25,7 +28,7 @@ use syntax::program::{
     go_boundary_copies_storage,
 };
 use syntax::resolution::NativeTypeKind;
-use syntax::types::Type;
+use syntax::types::{Type, TypeKind};
 
 #[derive(Clone, Copy)]
 pub(in crate::lowering) struct PlaceOrdering<'a> {
@@ -74,6 +77,9 @@ impl Planner<'_> {
         value: &Expression,
         compound_operator: Option<&BinaryOperator>,
     ) -> Vec<Statement> {
+        if is_destructuring_assignment_target(target) {
+            return self.build_destructuring_assignment_plan(target, value);
+        }
         if value.get_type().is_never() {
             let mut statements = self.lower_target_operands(target);
             statements.extend(self.lower_never_value(value));
@@ -90,6 +96,164 @@ impl Planner<'_> {
         }
 
         self.build_simple_assignment(target, value)
+    }
+
+    fn build_destructuring_assignment_plan(
+        &mut self,
+        target: &Expression,
+        value: &Expression,
+    ) -> Vec<Statement> {
+        if value.get_type().is_never() {
+            let mut statements = Vec::new();
+            self.lower_destructuring_target_operands(&mut statements, target);
+            statements.extend(self.lower_never_value(value));
+            return statements;
+        }
+        if !destructuring_target_has_place(target) {
+            return self.lower_discard_value(value);
+        }
+        let plan = self.plan_composite_value(value, ExpressionContext::value());
+        let (mut statements, rhs) = plan.into_parts();
+        let local = self.hoist_temp(&mut statements, "rhs", rhs);
+        let source = GoExpression::identifier(local);
+        let source_ty = value.get_type();
+        self.lower_destructuring_target(&mut statements, target, source, &source_ty);
+        statements
+    }
+
+    fn lower_destructuring_target(
+        &mut self,
+        setup: &mut Vec<Statement>,
+        target: &Expression,
+        source: GoExpression,
+        source_ty: &Type,
+    ) {
+        if is_placeholder_target(target) {
+            return;
+        }
+        if let Expression::Tuple { elements, .. } = target {
+            let component_types = if let TypeKind::Tuple(types) = source_ty.kind() {
+                types.clone()
+            } else {
+                elements.iter().map(Expression::get_type).collect()
+            };
+            for (index, element) in elements.iter().enumerate() {
+                let component =
+                    GoExpression::selector(source.clone(), go_name::tuple_field(index).to_string());
+                let component_ty = component_types
+                    .get(index)
+                    .cloned()
+                    .unwrap_or_else(|| element.get_type());
+                self.lower_destructuring_target(setup, element, component, &component_ty);
+            }
+            return;
+        }
+        if let Expression::Literal {
+            literal: Literal::Slice(elements),
+            ..
+        } = target
+        {
+            let element_ty = if let TypeKind::Array { element, .. } = source_ty.kind() {
+                element.as_ref().clone()
+            } else {
+                elements
+                    .first()
+                    .map(Expression::get_type)
+                    .unwrap_or_else(Type::unit)
+            };
+            for (index, element) in elements.iter().enumerate() {
+                let component =
+                    GoExpression::index(source.clone(), GoExpression::integer(index as i128));
+                self.lower_destructuring_target(setup, element, component, &element_ty);
+            }
+            return;
+        }
+        if let Expression::StructCall {
+            field_assignments, ..
+        } = target
+        {
+            for field in field_assignments {
+                let go_field =
+                    self.facts
+                        .struct_field_go_name(source_ty, &field.name, GoExport::Unexported);
+                let component = GoExpression::selector(source.clone(), go_field);
+                let component_ty = field.value.get_type();
+                self.lower_destructuring_target(setup, &field.value, component, &component_ty);
+            }
+            return;
+        }
+        self.lower_extracted_destructuring_assignment(setup, target, source, source_ty);
+    }
+
+    fn lower_extracted_destructuring_assignment(
+        &mut self,
+        setup: &mut Vec<Statement>,
+        target: &Expression,
+        source: GoExpression,
+        source_ty: &Type,
+    ) {
+        if !Place::of(&self.facts, target).is_place() {
+            return;
+        }
+        let go_field_slot = self
+            .queries()
+            .go_place_layout(target)
+            .or_else(|| self.queries().go_physical_expression_layout(target));
+        let target_ty = target.get_type();
+        let origin = if go_field_slot.is_some() {
+            SlotOrigin::Lisette
+        } else {
+            self.facts
+                .function_type_origin(&target_ty, SlotOrigin::Lisette)
+        };
+        let function_target = match go_field_slot {
+            Some(layout) => layout,
+            None => self.facts.value_layout(&target_ty, origin),
+        };
+        let source_layout = self.facts.value_layout(source_ty, SlotOrigin::Lisette);
+        let conversion = CoercionPlan::change(&self.queries(), &source_layout, &function_target);
+        let (mut capture, target_place) =
+            self.capture_assignment_target(target, PlaceOrdering::alone());
+        let (conversion_setup, converted) = conversion.lower(self, source);
+        capture.extend(conversion_setup);
+        setup.extend(capture);
+        setup.push(assign(target_place, converted));
+    }
+
+    fn lower_destructuring_target_operands(
+        &mut self,
+        statements: &mut Vec<Statement>,
+        target: &Expression,
+    ) {
+        if is_placeholder_target(target) {
+            return;
+        }
+        if let Expression::Tuple { elements, .. } = target {
+            for element in elements {
+                self.lower_destructuring_target_operands(statements, element);
+            }
+            return;
+        }
+        if let Expression::Literal {
+            literal: Literal::Slice(elements),
+            ..
+        } = target
+        {
+            for element in elements {
+                self.lower_destructuring_target_operands(statements, element);
+            }
+            return;
+        }
+        if let Expression::StructCall {
+            field_assignments, ..
+        } = target
+        {
+            for field in field_assignments {
+                self.lower_destructuring_target_operands(statements, &field.value);
+            }
+            return;
+        }
+        statements.extend(self.lower_target_operands(target));
     }
 
     fn build_simple_assignment(
@@ -558,6 +722,44 @@ pub(in crate::lowering) fn is_lvalue_chain(facts: &EmitFacts<'_>, expression: &E
 pub(in crate::lowering) enum GoStorageValue<'e> {
     Planned(Box<ValuePlan>),
     Value(&'e Expression),
+}
+
+fn is_destructuring_assignment_target(target: &Expression) -> bool {
+    matches!(
+        target,
+        Expression::Tuple { .. }
+            | Expression::Literal {
+                literal: Literal::Slice(_),
+                ..
+            }
+            | Expression::StructCall { .. }
+    )
+}
+
+fn is_placeholder_target(target: &Expression) -> bool {
+    matches!(target, Expression::Identifier { value, .. } if value == "_")
+}
+
+fn destructuring_target_has_place(target: &Expression) -> bool {
+    if let Expression::Tuple { elements, .. } = target {
+        return elements.iter().any(destructuring_target_has_place);
+    }
+    if let Expression::Literal {
+        literal: Literal::Slice(elements),
+        ..
+    } = target
+    {
+        return elements.iter().any(destructuring_target_has_place);
+    }
+    if let Expression::StructCall {
+        field_assignments, ..
+    } = target
+    {
+        return field_assignments
+            .iter()
+            .any(|field| destructuring_target_has_place(&field.value));
+    }
+    !is_placeholder_target(target)
 }
 
 fn clone_layers_convert<'a>(

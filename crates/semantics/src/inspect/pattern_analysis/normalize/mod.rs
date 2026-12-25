@@ -339,29 +339,68 @@ fn normalize_anonymous_struct_pattern(
     ctx: &ValueContext,
     cache: &mut InhabitanceCache,
 ) -> NormalizedPattern {
-    let shape = match ty.strip_refs().kind() {
-        TypeKind::Struct(shape) => shape.clone(),
-        _ => return Wildcard,
+    if let TypeKind::Struct(shape) = ty.strip_refs().kind() {
+        let shape = shape.clone();
+        let type_name: TypeName = ty.to_string().into();
+        let patterns: Vec<NormalizedPattern> = shape
+            .fields
+            .iter()
+            .map(|field| {
+                field_pattern_or_wildcard(fields, &field.name, field.ty.clone(), unions, ctx, cache)
+            })
+            .collect();
+
+        insert_union_if_absent(unions, &type_name, || {
+            vec![Constructor {
+                tag_id: type_name.as_str().into(),
+                arity: shape.fields.len(),
+            }]
+        });
+
+        return NormalizedPattern::Constructor {
+            type_name: type_name.clone(),
+            tag: type_name.as_str().into(),
+            args: patterns,
+        };
+    }
+    let stripped = ty.strip_refs();
+    let TypeKind::Nominal { id, .. } = stripped.kind() else {
+        return Wildcard;
     };
-    let type_name: TypeName = ty.to_string().into();
-    let patterns: Vec<NormalizedPattern> = shape
+    let id = id.clone();
+    let Some(resolved_fields) =
+        constructor_fields(id.as_str(), None, ty, |id| ctx.store.get_definition(id))
+    else {
+        return Wildcard;
+    };
+    let DefinitionBody::Struct {
+        fields: struct_fields,
+        ..
+    } = &resolved_fields.definition.body
+    else {
+        return Wildcard;
+    };
+    let generics = resolved_fields.generics;
+    let type_args = resolved_fields.type_args;
+    let patterns: Vec<NormalizedPattern> = resolved_fields
         .fields
-        .iter()
-        .map(|field| {
-            field_pattern_or_wildcard(fields, &field.name, field.ty.clone(), unions, ctx, cache)
-        })
+        .into_iter()
+        .map(|field| field_pattern_or_wildcard(fields, field.name, field.ty, unions, ctx, cache))
         .collect();
-
+    let type_name = type_name_with_args(id.as_str(), &type_args);
     insert_union_if_absent(unions, &type_name, || {
-        vec![Constructor {
-            tag_id: type_name.as_str().into(),
-            arity: shape.fields.len(),
-        }]
+        if is_struct_inhabited(struct_fields, &type_args, generics, ctx.store, cache) {
+            vec![Constructor {
+                tag_id: id.as_str().into(),
+                arity: struct_fields.len(),
+            }]
+        } else {
+            vec![]
+        }
     });
-
     NormalizedPattern::Constructor {
-        type_name: type_name.clone(),
-        tag: type_name.as_str().into(),
+        type_name,
+        tag: id.as_str().into(),
         args: patterns,
     }
 }

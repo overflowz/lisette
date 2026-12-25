@@ -9,6 +9,7 @@ mod arrays;
 mod basics;
 mod bounds;
 mod control_flow;
+mod destructuring;
 mod equality;
 mod expressions;
 mod functions;

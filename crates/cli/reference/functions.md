@@ -65,6 +65,28 @@ let s = pick_random(["a", "b"])
 let swapped = swap((1, "one"))
 ```
 
+## Destructured parameters
+
+A parameter can be a pattern instead of a plain name. A destructured parameter must be annotated with its full type.
+
+```lisette
+fn area((width, height): (int, int)) -> int {
+  width * height
+}
+
+fn scaled({ width, height }: Point, factor: int) -> int {
+  (width + height) * factor
+}
+```
+
+The struct shorthand works when the annotation names a struct, including anonymous structs. Destructuring also works in method parameters and lambdas:
+
+```lisette
+let diagonal = |{ width, height }: Point| width + height
+```
+
+Destructured bindings are read-only like ordinary parameters.
+
 ## Write permission in parameters
 
 Only a `mut` parameter can write to the caller's data:

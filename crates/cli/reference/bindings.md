@@ -107,3 +107,35 @@ let p = Point { x: 3, y: 4 }
 // !callout-right `x` is `3`, `y` is `4`
 let Point { x, y } = p
 ```
+
+When the expected type already names a struct, the struct name can be omitted:
+
+```lisette
+let p = Point { x: 3, y: 4 }
+let { x, y } = p
+```
+
+## Destructuring assignment
+
+A destructuring assignment unpacks a value into existing mutable places. The right-hand side is evaluated once before any target is assigned, so swapping works without a temporary:
+
+```lisette
+let mut a = 1
+let mut b = 2
+// !callout-right `a` is `2`, `b` is `1`
+(a, b) = (b, a)
+```
+
+Tuples, fixed-size arrays, and record structs can be destructured. Fields and indices are valid targets too, and `_` discards a component:
+
+```lisette
+let mut width = 0
+let mut height = 0
+let r = Point { x: 3, y: 4 }
+// !callout-right assigns `x` and `y` to `width` and `height`
+Point { x: width, y: height } = r
+
+let mut values = [1, 2]
+// !callout-right `values` becomes `[2, 1]`
+[values[0], values[1]] = [values[1], values[0]]
+```

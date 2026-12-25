@@ -1607,12 +1607,12 @@ impl<'source> Parser<'source> {
             return lhs;
         }
 
-        if !is_valid_assignment_target(&lhs) {
+        if !is_valid_assignment_or_destructuring_target(&lhs) {
             self.track_coded_error(
                 "Invalid assignment target",
                 "invalid_assignment_target",
                 "not assignable",
-                "Only variables, fields, and indices can be assigned to.",
+                "Only variables, fields, indices, and destructuring patterns can be assigned to.",
             );
         }
 
@@ -2031,4 +2031,37 @@ pub(super) fn is_valid_assignment_target(expression: &Expression) -> bool {
                 ..
             }
     )
+}
+
+fn is_valid_assignment_or_destructuring_target(expression: &Expression) -> bool {
+    match expression {
+        Expression::Tuple { elements, .. } => {
+            !elements.is_empty() && elements.iter().all(is_valid_destructuring_element)
+        }
+        Expression::Literal {
+            literal: Literal::Slice(elements),
+            ..
+        } => !elements.is_empty() && elements.iter().all(is_valid_destructuring_element),
+        Expression::StructCall {
+            field_assignments,
+            spread,
+            ..
+        } => {
+            !field_assignments.is_empty()
+                && matches!(spread, StructSpread::None | StructSpread::Autofill { .. })
+                && field_assignments
+                    .iter()
+                    .all(|field| is_valid_destructuring_element(&field.value))
+        }
+        _ => is_valid_assignment_target(expression),
+    }
+}
+
+fn is_valid_destructuring_element(expression: &Expression) -> bool {
+    if let Expression::Identifier { value, .. } = expression
+        && value == "_"
+    {
+        return true;
+    }
+    is_valid_assignment_or_destructuring_target(expression)
 }

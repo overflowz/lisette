@@ -1,0 +1,43 @@
+---
+source: tests/fast_suite/spec/emit/destructuring.rs
+description: "\nstruct Rect { width: int, height: int }\n\nfn pair() -> (int, int) {\n  (1, 2)\n}\n\nfn main() {\n  let mut a = 1\n  let mut b = 2\n  (a, b) = (b, a)\n  let mut c = 0\n  let mut d = 0\n  (c, d) = pair()\n  let mut width = 0\n  let mut height = 0\n  let r = Rect { width: 3, height: 4 }\n  Rect { width, height } = r\n  let mut x = 0\n  let mut y = 0\n  [x, y] = [5, 6]\n  let _ = a + b + c + d + width + height + x + y\n}\n"
+---
+package main
+
+import lisette "github.com/ivov/lisette/prelude"
+
+type rect struct {
+	width  int
+	height int
+}
+
+func pair() (int, int) {
+	return 1, 2
+}
+
+func main() {
+	a := 1
+	b := 2
+	rhs := lisette.Tuple2[int, int]{First: b, Second: a}
+	a = rhs.First
+	b = rhs.Second
+	c := 0
+	d := 0
+	ret, ret2 := pair()
+	tup := lisette.Tuple2[int, int]{First: ret, Second: ret2}
+	rhs2 := tup
+	c = rhs2.First
+	d = rhs2.Second
+	width := 0
+	height := 0
+	r := rect{width: 3, height: 4}
+	rhs3 := r
+	width = rhs3.width
+	height = rhs3.height
+	x := 0
+	y := 0
+	rhs4 := [2]int{5, 6}
+	x = rhs4[0]
+	y = rhs4[1]
+	_ = a + b + c + d + width + height + x + y
+}

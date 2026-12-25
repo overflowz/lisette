@@ -17,6 +17,28 @@ fn assignment_simple() {
 }
 
 #[test]
+fn destructuring_patterns_and_assignments() {
+    assert_format_snapshot!(
+        r#"struct Rect { width: int, height: int }
+
+fn area({ width, height }: Rect) -> int {
+  width * height
+}
+
+fn main() {
+  let mut a = 1
+  let mut b = 2
+  (a, b) = (b, a)
+  let r = Rect { width: 3, height: 4 }
+  let { width, height } = r
+  Rect { width: a, height: b } = r
+  let _ = area(r) + width + height
+}
+"#
+    );
+}
+
+#[test]
 fn assert_statement() {
     assert_format_snapshot!("fn test() { assert 2 + 2 == 5 }");
 }
