@@ -39,7 +39,7 @@ fn translate(
 }
 ```
 
-Fields can be marked `pub` to export them to Go. Anonymous structs are structural and have no methods or implementations; named structs remain nominal. Anonymous struct types can be used in fields, collections, type aliases, and generic signatures, and their fields can reference enclosing type parameters.
+Fields can be marked `pub` to export them to Go. Anonymous structs are structural and have no methods or implementations; named structs remain nominal. A named record struct is assignable to an anonymous struct with the same fields, names, visibility, and order, so it can be passed directly to a function that accepts that anonymous shape. This assignability is only at the top level; it does not apply inside containers or nested field types. Anonymous struct types can be used in fields, collections, type aliases, and generic signatures, and their fields can reference enclosing type parameters.
 
 Destructure anonymous structs with `struct { ... }` patterns:
 

@@ -9110,6 +9110,27 @@ fn main() {
 }
 
 #[test]
+fn named_structs_pass_to_anonymous_struct_parameters() {
+    let input = r#"
+import "go:fmt"
+
+struct Foo { a: string }
+
+struct Bar { a: string }
+
+pub fn foo(arg: struct { a: string }) {
+  fmt.Println(f"a is {arg.a}")
+}
+
+fn main() {
+  foo(Foo { a: "hello" })
+  foo(Bar { a: "world" })
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn empty_anonymous_struct_is_supported() {
     let input = r#"
 fn make() -> struct {} {

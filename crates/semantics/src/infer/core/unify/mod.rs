@@ -154,6 +154,7 @@ impl InferCtx<'_> {
         }
     }
 
+    #[expect(clippy::too_many_lines)]
     fn unify_concrete_types(
         &mut self,
         r1: &Type,
@@ -217,11 +218,17 @@ impl InferCtx<'_> {
                 }
                 let elems1 = elems1.clone();
                 let elems2 = elems2.clone();
-                self.unify_pairs(elems1.iter().zip(elems2.iter()), span)
+                self.in_structural_identity(|this| {
+                    this.unify_pairs(elems1.iter().zip(elems2.iter()), span)
+                })
             }
 
             (TypeKind::Struct(left), TypeKind::Struct(right)) => {
                 self.unify_structs(left, right, span)
+            }
+
+            (TypeKind::Struct(expected), Nominal { .. }) => {
+                self.unify_named_struct_to_anonymous(expected, r2, span)
             }
 
             (
@@ -239,7 +246,7 @@ impl InferCtx<'_> {
                 }
                 let element1 = element1.as_ref().clone();
                 let element2 = element2.as_ref().clone();
-                self.try_unify(&element1, &element2, span)
+                self.in_structural_identity(|this| this.try_unify(&element1, &element2, span))
             }
 
             (TypeKind::Array { element, .. }, Nominal { id, params, .. })
@@ -286,13 +293,43 @@ impl InferCtx<'_> {
             return Err(UnifyError::ArityMismatch);
         }
         let (left, right) = (left.clone(), right.clone());
-        for (left_field, right_field) in left.fields.iter().zip(right.fields.iter()) {
-            if left_field.name != right_field.name || left_field.exported != right_field.exported {
-                return Err(UnifyError::TypeMismatch);
+        self.in_structural_identity(|this| {
+            for (left_field, right_field) in left.fields.iter().zip(right.fields.iter()) {
+                if left_field.name != right_field.name
+                    || left_field.exported != right_field.exported
+                {
+                    return Err(UnifyError::TypeMismatch);
+                }
+                this.try_unify(&left_field.ty, &right_field.ty, span)?;
             }
-            self.try_unify(&left_field.ty, &right_field.ty, span)?;
+            Ok(())
+        })
+    }
+
+    fn unify_named_struct_to_anonymous(
+        &mut self,
+        expected: &StructType,
+        actual: &Type,
+        span: &Span,
+    ) -> Result<(), UnifyError> {
+        if self.is_inside_invariant_position() || self.is_inside_structural_identity() {
+            return Err(UnifyError::TypeMismatch);
         }
-        Ok(())
+        let Some(actual_fields) = relate::named_struct_as_anonymous(self.store, actual, expected)
+        else {
+            return Err(UnifyError::TypeMismatch);
+        };
+
+        self.in_invariant_position(|this| {
+            this.in_structural_identity(|this| {
+                for (expected_field, actual_field_ty) in
+                    expected.fields.iter().zip(actual_fields.iter())
+                {
+                    this.try_unify(&expected_field.ty, actual_field_ty, span)?;
+                }
+                Ok(())
+            })
+        })
     }
 
     fn unify_compound_args(

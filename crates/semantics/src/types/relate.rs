@@ -1,6 +1,9 @@
+use syntax::ast::StructFields;
 use syntax::constant::evaluation::ConstantSource;
+use syntax::go_names;
 use syntax::package_id::is_go_import;
-use syntax::types::{FunctionType, Type, TypeKind};
+use syntax::program::DefinitionBody;
+use syntax::types::{FunctionType, StructType, Type, TypeKind, build_substitution_map, substitute};
 
 use crate::model::store::Store;
 
@@ -31,6 +34,15 @@ pub(crate) fn relation(store: &Store, source: &Type, slot: &Type) -> Relation {
         } else {
             Relation::Assignable
         };
+    }
+    if let (TypeKind::Nominal { .. }, TypeKind::Struct(expected)) = (source.kind(), slot.kind())
+        && let Some(actual_fields) = named_struct_as_anonymous(store, source, expected)
+        && actual_fields
+            .iter()
+            .zip(&expected.fields)
+            .all(|(actual, expected)| identical(store, &expected.ty, actual))
+    {
+        return Relation::Assignable;
     }
     match (source.kind(), slot.kind()) {
         (TypeKind::Tuple(sources), TypeKind::Tuple(slots)) if sources.len() == slots.len() => {
@@ -66,6 +78,58 @@ pub(crate) fn relation(store: &Store, source: &Type, slot: &Type) -> Relation {
             slot: slot.clone(),
         },
     }
+}
+
+pub(crate) fn named_struct_as_anonymous(
+    store: &Store,
+    named: &Type,
+    expected: &StructType,
+) -> Option<Vec<Type>> {
+    let TypeKind::Nominal {
+        id,
+        params,
+        writable,
+    } = named.kind()
+    else {
+        return None;
+    };
+    let definition = store.get_definition(id.as_str())?;
+    let DefinitionBody::Struct {
+        generics,
+        fields: StructFields::Record(fields),
+        ..
+    } = &definition.body
+    else {
+        return None;
+    };
+    if definition.is_serialized() || fields.len() != expected.fields.len() {
+        return None;
+    }
+
+    let substitutions = build_substitution_map(generics, params);
+    let mut actual_fields = Vec::with_capacity(fields.len());
+    for (field, expected_field) in fields.iter().zip(expected.fields.iter()) {
+        if field.is_embedded() || !field.attributes().is_empty() {
+            return None;
+        }
+        let exported = go_names::struct_field_is_exported(field, false);
+        let named_go_name = go_names::struct_field_go_name(field, false);
+        let expected_go_name =
+            go_names::structural_field_go_name(&expected_field.name, expected_field.exported);
+        if field.name != expected_field.name
+            || exported != expected_field.exported
+            || named_go_name.as_ref() != expected_go_name.as_ref()
+        {
+            return None;
+        }
+        let actual_ty = substitute(&field.ty, &substitutions);
+        actual_fields.push(if *writable {
+            actual_ty
+        } else {
+            actual_ty.demoted()
+        });
+    }
+    Some(actual_fields)
 }
 
 fn is_newtype_over(store: &Store, newtype: &Type, inner: &Type) -> bool {

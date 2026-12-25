@@ -119,6 +119,7 @@ struct TraversalContext {
     in_rejected_go_builtin_args: bool,
     in_constant_expression: bool,
     in_invariant_position: bool,
+    in_structural_identity: bool,
     writability_invariant: bool,
     flipped_writability_variance: bool,
     use_context: UseContext,
@@ -162,6 +163,7 @@ impl<'a> InferCtx<'a> {
                 in_rejected_go_builtin_args: false,
                 in_constant_expression: false,
                 in_invariant_position: false,
+                in_structural_identity: false,
                 writability_invariant: false,
                 flipped_writability_variance: false,
                 use_context: UseContext::Statement,
@@ -260,6 +262,10 @@ impl<'a> InferCtx<'a> {
 
     pub(super) fn is_inside_invariant_position(&self) -> bool {
         self.traversal.in_invariant_position
+    }
+
+    pub(super) fn is_inside_structural_identity(&self) -> bool {
+        self.traversal.in_structural_identity
     }
 
     pub(crate) fn declarer(&mut self) -> Declarer<'_> {
@@ -563,6 +569,13 @@ impl<'a> InferCtx<'a> {
         let previous = mem::replace(&mut self.traversal.in_invariant_position, true);
         let result = f(self);
         self.traversal.in_invariant_position = previous;
+        result
+    }
+
+    pub(super) fn in_structural_identity<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let previous = mem::replace(&mut self.traversal.in_structural_identity, true);
+        let result = f(self);
+        self.traversal.in_structural_identity = previous;
         result
     }
 

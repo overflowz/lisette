@@ -14384,15 +14384,208 @@ fn anonymous_struct_identity_tracks_field_order_and_visibility() {
 }
 
 #[test]
-fn named_struct_is_not_implicitly_anonymous_struct() {
+fn named_structs_are_assignable_to_matching_anonymous_structs() {
     infer(
         r#"
-struct Point { x: int }
+struct Foo { a: string }
 
-fn take(p: struct { x: int }) {}
+struct Bar { a: string }
+
+fn take(arg: struct { a: string }) -> string {
+  arg.a
+}
+
+fn make() -> struct { a: string } {
+  Foo { a: "returned" }
+}
 
 fn main() {
-  take(Point { x: 1 })
+  let foo = Foo { a: "hello" }
+  let bar = Bar { a: "world" }
+  let assigned: struct { a: string } = Foo { a: "assigned" }
+  let _ = take(foo)
+  let _ = take(bar)
+  let _ = take(Foo { a: "direct" })
+  let _ = assigned.a
+  let _ = make()
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn generic_function_accepts_named_struct_as_anonymous_argument() {
+    infer(
+        r#"
+struct Box<T> { value: T }
+
+fn take<T>(arg: struct { value: T }) -> T {
+  arg.value
+}
+
+fn main() {
+  let int_box: Box<int> = Box { value: 3 }
+  let _: int = take(int_box)
+}
+"#,
+    )
+    .assert_no_errors();
+}
+
+#[test]
+fn generic_named_struct_matches_instantiated_anonymous_struct() {
+    infer(
+        r#"
+struct Box<T> { value: T }
+
+fn take(arg: struct { value: int }) -> int {
+  arg.value
+}
+
+fn main() {
+  let int_box: Box<int> = Box { value: 3 }
+  let _ = take(int_box)
+}
+"#,
+    )
+    .assert_no_errors();
+
+    infer(
+        r#"
+struct Box<T> { value: T }
+
+fn take(arg: struct { value: int }) -> int {
+  arg.value
+}
+
+fn main() {
+  let string_box: Box<string> = Box { value: "three" }
+  let _ = take(string_box)
+}
+"#,
+    )
+    .assert_infer_code("type_mismatch");
+}
+
+#[test]
+fn named_struct_to_anonymous_requires_identical_record_shape() {
+    infer(
+        r#"
+struct Foo { different: int }
+
+fn take(arg: struct { a: int }) {}
+
+fn main() {
+  take(Foo { different: 1 })
+}
+"#,
+    )
+    .assert_infer_code("type_mismatch");
+
+    infer(
+        r#"
+struct Foo { a: string }
+
+fn take(arg: struct { a: int }) {}
+
+fn main() {
+  take(Foo { a: "one" })
+}
+"#,
+    )
+    .assert_infer_code("type_mismatch");
+
+    infer(
+        r#"
+struct Foo { a: int, b: int }
+
+fn take(arg: struct { b: int, a: int }) {}
+
+fn main() {
+  take(Foo { a: 1, b: 2 })
+}
+"#,
+    )
+    .assert_infer_code("type_mismatch");
+
+    infer(
+        r#"
+struct Foo { pub a: int }
+
+fn take(arg: struct { a: int }) {}
+
+fn main() {
+  take(Foo { a: 1 })
+}
+"#,
+    )
+    .assert_infer_code("type_mismatch");
+}
+
+#[test]
+fn named_structs_remain_nominal_among_themselves() {
+    infer(
+        r#"
+struct Foo { a: string }
+struct Bar { a: string }
+
+fn take(arg: Foo) -> string {
+  arg.a
+}
+
+fn main() {
+  take(Bar { a: "bar" })
+}
+"#,
+    )
+    .assert_infer_code("type_mismatch");
+}
+
+#[test]
+fn named_struct_to_anonymous_does_not_apply_nested_in_types() {
+    infer(
+        r#"
+struct Foo { a: string }
+
+fn take(items: Slice<struct { a: string }>) {}
+
+fn main() {
+  let items: Slice<Foo> = [Foo { a: "one" }]
+  take(items)
+}
+"#,
+    )
+    .assert_infer_code("type_mismatch");
+
+    infer(
+        r#"
+struct Foo { a: string }
+
+fn take(arg: struct { inner: struct { a: string } }) {}
+
+fn main() {
+  let wrapped = struct { inner: Foo { a: "one" } }
+  take(wrapped)
+}
+"#,
+    )
+    .assert_infer_code("type_mismatch");
+}
+
+#[test]
+fn named_struct_with_go_field_metadata_is_not_structural() {
+    infer(
+        r#"
+struct Foo {
+  #[json(camel_case)]
+  a: string,
+}
+
+fn take(arg: struct { a: string }) {}
+
+fn main() {
+  take(Foo { a: "one" })
 }
 "#,
     )
