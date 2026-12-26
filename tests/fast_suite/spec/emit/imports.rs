@@ -120,6 +120,120 @@ fn test() {
 }
 
 #[test]
+fn go_json_v2_options_change_behavior() {
+    let input = r#"
+import "go:encoding/json/v2"
+import "go:encoding/json/jsontext"
+import "go:bytes"
+
+struct Config {
+  pub name: string,
+  pub port: int,
+}
+
+fn has_newline(b: Slice<byte>) -> bool {
+  match bytes.Index(b, "\n".bytes()) {
+    Some(_) => true,
+    None => false,
+  }
+}
+
+fn test() {
+  let u = Config { name: "api", port: 8080 }
+  match json.Marshal(u) {
+    Ok(compact) => { if has_newline(compact) { panic("unexpected newline in default compact output") } },
+    Err(e) => { panic(f"compact marshal failed: {e}") },
+  }
+
+  match json.Marshal(u, jsontext.WithIndent("  ")) {
+    Ok(pretty) => { if !has_newline(pretty) { panic("WithIndent option did not produce newline") } },
+    Err(e) => { panic(f"pretty marshal failed: {e}") },
+  }
+
+  let extra_json = "{\"Name\":\"x\",\"extra\":1}".bytes()
+  let mut permissive = Config { name: "", port: 0 }
+  if let Err(e) = json.Unmarshal(extra_json, &permissive) {
+    panic(f"default should ignore unknown member: {e}")
+  }
+
+  let mut strict = Config { name: "", port: 0 }
+  match json.Unmarshal(extra_json, &strict, json.RejectUnknownMembers(true)) {
+    Err(_) => (),
+    Ok(_) => panic("RejectUnknownMembers(true) failed to reject unknown member"),
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn go_json_v2_options_in_function_signature_and_aliases() {
+    let input = r#"
+import json1 "go:encoding/json"
+import jsonv2 "go:encoding/json/v2"
+import jsontext "go:encoding/json/jsontext"
+
+struct Cfg {
+  pub name: string,
+  pub port: int,
+}
+
+fn decode_with(data: Slice<byte>, out: mut Ref<Cfg>, opts: jsonv2.Options) -> Result<(), error> {
+  jsonv2.Unmarshal(data, out, opts)
+}
+
+fn test() {
+  let opts: jsonv2.Options = jsonv2.JoinOptions(
+    jsontext.SpaceAfterComma(true),
+    jsonv2.MatchCaseInsensitiveNames(true),
+  )
+  let mut cfg = Cfg { name: "", port: 0 }
+  if let Err(e) = decode_with("{\"name\":\"svc\",\"port\":9090}".bytes(), &cfg, opts) {
+    panic(f"decode with Options param failed: {e}")
+  }
+  if cfg.name != "svc" || cfg.port != 9090 { panic("decoded wrong values") }
+
+  // Public Options aliases across jsontext and encoding/json share one type and Go interface.
+  let jsontext_opts: jsontext.Options = jsontext.EscapeForHTML(true)
+  let combined: jsonv2.Options = jsonv2.JoinOptions(jsontext_opts, json1.DefaultOptionsV1())
+  if let Err(e) = decode_with("{\"Name\":\"a\",\"Port\":80}".bytes(), &cfg, combined) {
+    panic(f"combined cross-package options failed: {e}")
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn go_json_v2_jsontext_streaming() {
+    let input = r#"
+import "go:encoding/json/v2"
+import "go:encoding/json/jsontext"
+import "go:bytes"
+
+fn test() {
+  let mut buf = bytes.Buffer{}
+  let mut enc = jsontext.NewEncoder(&buf, jsontext.SpaceAfterComma(true))
+  if let Err(e) = enc.WriteToken(jsontext.BeginObject) { panic(f"begin: {e}") }
+  if let Err(e) = enc.WriteToken(jsontext.String("k")) { panic(f"name: {e}") }
+  if let Err(e) = json.MarshalEncode(enc, "world") { panic(f"marshal encode: {e}") }
+  if let Err(e) = enc.WriteToken(jsontext.EndObject) { panic(f"end: {e}") }
+
+  let mut r = bytes.NewReader(buf.Bytes())
+  let mut dec = jsontext.NewDecoder(r, jsontext.AllowDuplicateNames(true))
+  let mut m = Map.new<string, string>()
+  if let Err(e) = json.UnmarshalDecode(dec, &m) { panic(f"UnmarshalDecode failed: {e}") }
+  if m["k"] != "world" { panic("wrong map value") }
+
+  let mut buf2 = bytes.Buffer{}
+  let mut w = &buf2
+  if let Err(e) = json.MarshalWrite(w, m, json.Deterministic(true)) { panic(f"MarshalWrite failed: {e}") }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn import_multiple() {
     let input = r#"
 import "go:io"

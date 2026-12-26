@@ -3771,6 +3771,45 @@ fn go_unstarted_server_client_is_option() {
 }
 
 #[test]
+fn go_json_v2_options_are_typed_nominal_values() {
+    // Options accept option constructors across jsontext, json/v2, and encoding/json.
+    infer(
+        r#"
+    import json1 "go:encoding/json"
+    import jsonv2 "go:encoding/json/v2"
+    import "go:encoding/json/jsontext"
+
+    fn main() {
+      let _ = jsonv2.Marshal("x", jsontext.WithIndent(" "), jsonv2.Deterministic(true), json1.DefaultOptionsV1())
+    }
+        "#,
+    )
+    .assert_no_errors();
+
+    // Non-option values are rejected instead of passing through an untyped Unknown parameter.
+    infer(
+        r#"
+    import "go:encoding/json/v2"
+    fn main() {
+      let _ = json.Marshal("x", 42)
+    }
+        "#,
+    )
+    .assert_infer_code("type_mismatch");
+
+    infer(
+        r#"
+    import "go:encoding/json/v2"
+    fn main() {
+      let mut v = 0
+      let _ = json.Unmarshal("1".bytes(), &v, "not an option")
+    }
+        "#,
+    )
+    .assert_infer_code("type_mismatch");
+}
+
+#[test]
 fn go_packet_listener_remote_addr_is_option() {
     infer(
         r#"

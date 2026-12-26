@@ -1,0 +1,45 @@
+---
+source: tests/fast_suite/spec/emit/imports.rs
+description: "\nimport \"go:encoding/json/v2\"\nimport \"go:encoding/json/jsontext\"\nimport \"go:bytes\"\n\nfn test() {\n  let mut buf = bytes.Buffer{}\n  let mut enc = jsontext.NewEncoder(&buf, jsontext.SpaceAfterComma(true))\n  if let Err(e) = enc.WriteToken(jsontext.BeginObject) { panic(f\"begin: {e}\") }\n  if let Err(e) = enc.WriteToken(jsontext.String(\"k\")) { panic(f\"name: {e}\") }\n  if let Err(e) = json.MarshalEncode(enc, \"world\") { panic(f\"marshal encode: {e}\") }\n  if let Err(e) = enc.WriteToken(jsontext.EndObject) { panic(f\"end: {e}\") }\n\n  let mut r = bytes.NewReader(buf.Bytes())\n  let mut dec = jsontext.NewDecoder(r, jsontext.AllowDuplicateNames(true))\n  let mut m = Map.new<string, string>()\n  if let Err(e) = json.UnmarshalDecode(dec, &m) { panic(f\"UnmarshalDecode failed: {e}\") }\n  if m[\"k\"] != \"world\" { panic(\"wrong map value\") }\n\n  let mut buf2 = bytes.Buffer{}\n  let mut w = &buf2\n  if let Err(e) = json.MarshalWrite(w, m, json.Deterministic(true)) { panic(f\"MarshalWrite failed: {e}\") }\n}\n"
+---
+package main
+
+import (
+	"bytes"
+	"encoding/json/jsontext"
+	json "encoding/json/v2"
+	"fmt"
+)
+
+func test() {
+	buf := bytes.Buffer{}
+	arg := &buf
+	enc := jsontext.NewEncoder(arg, jsontext.SpaceAfterComma(true))
+	if e := enc.WriteToken(jsontext.BeginObject); e != nil {
+		panic(fmt.Sprintf("begin: %v", e))
+	}
+	if e := enc.WriteToken(jsontext.String("k")); e != nil {
+		panic(fmt.Sprintf("name: %v", e))
+	}
+	if e := json.MarshalEncode(enc, "world"); e != nil {
+		panic(fmt.Sprintf("marshal encode: %v", e))
+	}
+	if e := enc.WriteToken(jsontext.EndObject); e != nil {
+		panic(fmt.Sprintf("end: %v", e))
+	}
+	r := bytes.NewReader(buf.Bytes())
+	dec := jsontext.NewDecoder(r, jsontext.AllowDuplicateNames(true))
+	m := make(map[string]string)
+	if e := json.UnmarshalDecode(dec, &m); e != nil {
+		panic(fmt.Sprintf("UnmarshalDecode failed: %v", e))
+	}
+	if m["k"] != "world" {
+		panic("wrong map value")
+	}
+	buf2 := bytes.Buffer{}
+	w := &buf2
+	arg2 := m
+	if e := json.MarshalWrite(w, arg2, json.Deterministic(true)); e != nil {
+		panic(fmt.Sprintf("MarshalWrite failed: %v", e))
+	}
+}

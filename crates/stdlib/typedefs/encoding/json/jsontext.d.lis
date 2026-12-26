@@ -33,8 +33,6 @@ pub const KindString: Kind = 34
 
 pub const KindTrue: Kind = 116
 
-// SKIPPED returns-with: internal-package-ref
-// references type from internal package "encoding/json/internal/jsonopts"
 /// AllowDuplicateNames specifies that JSON objects may contain
 /// duplicate member names. Disabling the duplicate name check may provide
 /// performance benefits, but breaks compliance with RFC 7493, section 2.3.
@@ -42,17 +40,15 @@ pub const KindTrue: Kind = 116
 /// which leaves the handling of duplicate names as unspecified behavior.
 /// 
 /// This affects either encoding or decoding.
-pub fn AllowDuplicateNames(v: bool) -> Unknown
+pub fn AllowDuplicateNames(v: bool) -> Options
 
-// SKIPPED returns-with: internal-package-ref
-// references type from internal package "encoding/json/internal/jsonopts"
 /// AllowInvalidUTF8 specifies that JSON strings may contain invalid UTF-8,
 /// which will be mangled as the Unicode replacement character, U+FFFD.
 /// This causes the encoder or decoder to break compliance with
 /// RFC 7493, section 2.1, and RFC 8259, section 8.1.
 /// 
 /// This affects either encoding or decoding.
-pub fn AllowInvalidUTF8(v: bool) -> Unknown
+pub fn AllowInvalidUTF8(v: bool) -> Options
 
 /// AppendFloat appends src to dst as a JSON number per RFC 8259, section 6.
 /// 
@@ -84,8 +80,6 @@ pub var AppendUnquote: Unknown
 /// Bool constructs a Token representing a JSON boolean.
 pub fn Bool(b: bool) -> Token
 
-// SKIPPED returns-with: internal-package-ref
-// references type from internal package "encoding/json/internal/jsonopts"
 /// CanonicalizeRawFloats specifies that when encoding a raw JSON
 /// floating-point number (i.e., a number with a fraction or exponent) in a
 /// [Token] or [Value], the number is canonicalized
@@ -99,10 +93,8 @@ pub fn Bool(b: bool) -> Token
 /// finite number, then it is saturated at that value and formatted as such.
 /// 
 /// This only affects encoding and is ignored when decoding.
-pub fn CanonicalizeRawFloats(v: bool) -> Unknown
+pub fn CanonicalizeRawFloats(v: bool) -> Options
 
-// SKIPPED returns-with: internal-package-ref
-// references type from internal package "encoding/json/internal/jsonopts"
 /// CanonicalizeRawInts specifies that when encoding a raw JSON
 /// integer number (i.e., a number without a fraction and exponent) in a
 /// [Token] or [Value], the number is canonicalized
@@ -116,25 +108,21 @@ pub fn CanonicalizeRawFloats(v: bool) -> Unknown
 /// For example, 1234567890123456789 is formatted as 1234567890123456800.
 /// 
 /// This only affects encoding and is ignored when decoding.
-pub fn CanonicalizeRawInts(v: bool) -> Unknown
+pub fn CanonicalizeRawInts(v: bool) -> Options
 
-// SKIPPED returns-with: internal-package-ref
-// references type from internal package "encoding/json/internal/jsonopts"
 /// EscapeForHTML specifies that '<', '>', and '&' characters within JSON strings
 /// should be escaped as a hexadecimal Unicode codepoint (e.g., \u003c) so that
 /// the output is safe to embed within HTML.
 /// 
 /// This only affects encoding and is ignored when decoding.
-pub fn EscapeForHTML(v: bool) -> Unknown
+pub fn EscapeForHTML(v: bool) -> Options
 
-// SKIPPED returns-with: internal-package-ref
-// references type from internal package "encoding/json/internal/jsonopts"
 /// EscapeForJS specifies that U+2028 and U+2029 characters within JSON strings
 /// should be escaped as a hexadecimal Unicode codepoint (e.g., \u2028) so that
 /// the output is valid to embed within JavaScript. See RFC 8259, section 12.
 /// 
 /// This only affects encoding and is ignored when decoding.
-pub fn EscapeForJS(v: bool) -> Unknown
+pub fn EscapeForJS(v: bool) -> Options
 
 /// Float constructs a Token representing a JSON number as
 /// a 64-bit floating-point number formatted according to
@@ -161,8 +149,6 @@ pub fn Float32(n: float32) -> Token
 /// Int constructs a Token representing a JSON number from an int64.
 pub fn Int(n: int64) -> Token
 
-// SKIPPED returns-with: internal-package-ref
-// references type from internal package "encoding/json/internal/jsonopts"
 /// Multiline specifies that the JSON output should expand to multiple lines,
 /// where every JSON object member or JSON array element appears on
 /// a new, indented line according to the nesting depth.
@@ -176,16 +162,24 @@ pub fn Int(n: int64) -> Token
 /// values of [SpaceAfterColon] and [SpaceAfterComma].
 /// 
 /// This only affects encoding and is ignored when decoding.
-pub fn Multiline(v: bool) -> Unknown
+pub fn Multiline(v: bool) -> Options
 
-#[go(skipped, "references type from internal package `encoding/json/internal/jsonopts`")]
-pub var NewDecoder: Unknown
+/// NewDecoder constructs a new streaming decoder reading from r.
+/// 
+/// If r is a [bytes.Buffer], then the decoder parses directly from the buffer
+/// without first copying the contents to an intermediate buffer.
+/// Additional writes to the buffer must not occur while the decoder is in use.
+pub fn NewDecoder(r: io.Reader, opts: VarArgs<Options>) -> mut Ref<Decoder>
 
-#[go(skipped, "references type from internal package `encoding/json/internal/jsonopts`")]
-pub var NewEncoder: Unknown
+/// NewEncoder constructs a new streaming encoder writing to w
+/// configured with the provided options.
+/// It flushes the internal buffer when the buffer is sufficiently full or
+/// when a top-level value has been written.
+/// 
+/// If w is a [bytes.Buffer], then the encoder appends directly into the buffer
+/// without copying the contents from an intermediate buffer.
+pub fn NewEncoder(w: io.Writer, opts: VarArgs<Options>) -> mut Ref<Encoder>
 
-// SKIPPED returns-with: internal-package-ref
-// references type from internal package "encoding/json/internal/jsonopts"
 /// PreserveRawStrings specifies that when encoding a raw JSON string in a
 /// [Token] or [Value], pre-escaped sequences
 /// in a JSON string are preserved to the output.
@@ -195,34 +189,28 @@ pub var NewEncoder: Unknown
 /// are preserved to the output.
 /// 
 /// This only affects encoding and is ignored when decoding.
-pub fn PreserveRawStrings(v: bool) -> Unknown
+pub fn PreserveRawStrings(v: bool) -> Options
 
-// SKIPPED returns-with: internal-package-ref
-// references type from internal package "encoding/json/internal/jsonopts"
 /// ReorderRawObjects specifies that when encoding a raw JSON object in a
 /// [Value], the object members are reordered according to
 /// RFC 8785, section 3.2.3.
 /// 
 /// This only affects encoding and is ignored when decoding.
-pub fn ReorderRawObjects(v: bool) -> Unknown
+pub fn ReorderRawObjects(v: bool) -> Options
 
-// SKIPPED returns-with: internal-package-ref
-// references type from internal package "encoding/json/internal/jsonopts"
 /// SpaceAfterColon specifies that the JSON output should emit a space character
 /// after each colon separator following a JSON object name.
 /// If false, then no space character appears after the colon separator.
 /// 
 /// This only affects encoding and is ignored when decoding.
-pub fn SpaceAfterColon(v: bool) -> Unknown
+pub fn SpaceAfterColon(v: bool) -> Options
 
-// SKIPPED returns-with: internal-package-ref
-// references type from internal package "encoding/json/internal/jsonopts"
 /// SpaceAfterComma specifies that the JSON output should emit a space character
 /// after each comma separator following a JSON object value or array element.
 /// If false, then no space character appears after the comma separator.
 /// 
 /// This only affects encoding and is ignored when decoding.
-pub fn SpaceAfterComma(v: bool) -> Unknown
+pub fn SpaceAfterComma(v: bool) -> Options
 
 /// String constructs a Token representing a JSON string.
 /// The provided string should contain valid UTF-8, otherwise invalid characters
@@ -232,8 +220,6 @@ pub fn String(s: string) -> Token
 /// Uint constructs a Token representing a JSON number from a uint64.
 pub fn Uint(n: uint64) -> Token
 
-// SKIPPED returns-with: internal-package-ref
-// references type from internal package "encoding/json/internal/jsonopts"
 /// WithIndent specifies that the encoder should emit multiline output
 /// where each element in a JSON object or array begins on a new, indented line
 /// beginning with the indent prefix (see [WithIndentPrefix])
@@ -245,10 +231,8 @@ pub fn Uint(n: uint64) -> Token
 /// 
 /// This only affects encoding and is ignored when decoding.
 /// Use of this option implies [Multiline] being set to true.
-pub fn WithIndent(indent: string) -> Unknown
+pub fn WithIndent(indent: string) -> Options
 
-// SKIPPED returns-with: internal-package-ref
-// references type from internal package "encoding/json/internal/jsonopts"
 /// WithIndentPrefix specifies that the encoder should emit multiline output
 /// where each element in a JSON object or array begins on a new, indented line
 /// beginning with the indent prefix followed by one or more copies of indent
@@ -257,7 +241,7 @@ pub fn WithIndent(indent: string) -> Unknown
 /// 
 /// This only affects encoding and is ignored when decoding.
 /// Use of this option implies [Multiline] being set to true.
-pub fn WithIndentPrefix(prefix: string) -> Unknown
+pub fn WithIndentPrefix(prefix: string) -> Options
 
 /// Decoder is a streaming decoder for raw JSON tokens and values.
 /// It is used to read a stream of top-level JSON values,
@@ -351,7 +335,7 @@ pub type Encoder
 /// [encoding/json/v2.Options]. Options from the other packages may
 /// be passed to functionality in this package, but are ignored.
 /// Options from this package may be used with the other packages.
-pub struct Options(Unknown)
+pub type Options
 
 /// Pointer is a JSON Pointer (RFC 6901) that references a particular JSON value
 /// relative to the root of the top-level JSON value.

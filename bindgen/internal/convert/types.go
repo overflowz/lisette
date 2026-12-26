@@ -104,6 +104,10 @@ func toLisetteRecursive(t types.Type, seen map[types.Type]bool, conv *Converter,
 	seen[t] = true
 	defer delete(seen, t)
 
+	if isJSONOptionsInterface(t) {
+		return jsonOptionsTypeResult(conv)
+	}
+
 	switch t := t.(type) {
 	case *types.Basic:
 		if t.Kind() == types.UnsafePointer && conv != nil {
@@ -303,6 +307,35 @@ func signatureToLisette(signature *types.Signature, seen map[types.Type]bool, co
 	}
 
 	return TypeResult{LisetteType: fmt.Sprintf("fn(%s) -> %s", strings.Join(params, ", "), returnType)}
+}
+
+// Go 1.27's encoding/json/v2, encoding/json/jsontext, and encoding/json all export
+// `type Options = jsonopts.Options`, where jsonopts is an internal package and
+// Options is an interface whose marker method takes an internal parameter type.
+// External Go code cannot name jsonopts.Options, but it can use any of those
+// exported public aliases. Model them as one canonical Lisette handle
+// (encoding/json/jsontext.Options, rendered in Go via the public alias name
+// jsontext.Options) so values from any of the three packages flow through all of
+// their APIs. jsontext is a dependency leaf (v2 and encoding/json depend on it),
+// so canonicalizing there never introduces an import cycle.
+const canonicalJSONOptionsPkgPath = "encoding/json/jsontext"
+
+func isJSONOptionsInterface(t types.Type) bool {
+	named, ok := types.Unalias(t).(*types.Named)
+	if !ok || named.Obj().Pkg() == nil {
+		return false
+	}
+	return named.Obj().Pkg().Path() == "encoding/json/internal/jsonopts" && named.Obj().Name() == "Options"
+}
+
+func jsonOptionsTypeResult(conv *Converter) TypeResult {
+	if conv != nil {
+		if conv.currentPkgPath == canonicalJSONOptionsPkgPath {
+			return TypeResult{LisetteType: "Options"}
+		}
+		conv.trackExternalPkg(canonicalJSONOptionsPkgPath, "jsontext")
+	}
+	return TypeResult{LisetteType: PkgRef(canonicalJSONOptionsPkgPath) + ".Options"}
 }
 
 func namedToLisette(t *types.Named, seen map[types.Type]bool, conv *Converter, substitutions map[string]string) TypeResult {

@@ -1,0 +1,52 @@
+---
+source: tests/fast_suite/spec/emit/imports.rs
+description: "\nimport \"go:encoding/json/v2\"\nimport \"go:encoding/json/jsontext\"\nimport \"go:bytes\"\n\nstruct Config {\n  pub name: string,\n  pub port: int,\n}\n\nfn has_newline(b: Slice<byte>) -> bool {\n  match bytes.Index(b, \"\\n\".bytes()) {\n    Some(_) => true,\n    None => false,\n  }\n}\n\nfn test() {\n  let u = Config { name: \"api\", port: 8080 }\n  match json.Marshal(u) {\n    Ok(compact) => { if has_newline(compact) { panic(\"unexpected newline in default compact output\") } },\n    Err(e) => { panic(f\"compact marshal failed: {e}\") },\n  }\n\n  match json.Marshal(u, jsontext.WithIndent(\"  \")) {\n    Ok(pretty) => { if !has_newline(pretty) { panic(\"WithIndent option did not produce newline\") } },\n    Err(e) => { panic(f\"pretty marshal failed: {e}\") },\n  }\n\n  let extra_json = \"{\\\"Name\\\":\\\"x\\\",\\\"extra\\\":1}\".bytes()\n  let mut permissive = Config { name: \"\", port: 0 }\n  if let Err(e) = json.Unmarshal(extra_json, &permissive) {\n    panic(f\"default should ignore unknown member: {e}\")\n  }\n\n  let mut strict = Config { name: \"\", port: 0 }\n  match json.Unmarshal(extra_json, &strict, json.RejectUnknownMembers(true)) {\n    Err(_) => (),\n    Ok(_) => panic(\"RejectUnknownMembers(true) failed to reject unknown member\"),\n  }\n}\n"
+---
+package main
+
+import (
+	"bytes"
+	"encoding/json/jsontext"
+	json "encoding/json/v2"
+	"fmt"
+)
+
+type config struct {
+	Name string
+	Port int
+}
+
+func hasNewline(b []byte) bool {
+	if ret := bytes.Index(b, []byte("\n")); ret != -1 {
+		return true
+	}
+	return false
+}
+
+func test() {
+	u := config{Name: "api", Port: 8080}
+	compact, e := json.Marshal(u)
+	if e != nil {
+		panic(fmt.Sprintf("compact marshal failed: %v", e))
+	}
+	if hasNewline(compact) {
+		panic("unexpected newline in default compact output")
+	}
+	if pretty, e := json.Marshal(u, jsontext.WithIndent("  ")); e == nil {
+		if !hasNewline(pretty) {
+			panic("WithIndent option did not produce newline")
+		}
+	} else {
+		panic(fmt.Sprintf("pretty marshal failed: %v", e))
+	}
+	extraJson := []byte("{\"Name\":\"x\",\"extra\":1}")
+	permissive := config{Name: "", Port: 0}
+	if e := json.Unmarshal(extraJson, &permissive); e != nil {
+		panic(fmt.Sprintf("default should ignore unknown member: %v", e))
+	}
+	strict := config{Name: "", Port: 0}
+	arg := &strict
+	if err := json.Unmarshal(extraJson, arg, json.RejectUnknownMembers(true)); err == nil {
+		panic("RejectUnknownMembers(true) failed to reject unknown member")
+	}
+}

@@ -640,6 +640,16 @@ func isFluentMethod(fn *ast.FuncDecl, recvName string) bool {
 }
 
 func (c *Converter) convertType(result *ConvertResult, exp extract.SymbolExport) {
+	if isJSONOptionsInterface(exp.GoType) {
+		if c.currentPkgPath == canonicalJSONOptionsPkgPath {
+			// Canonical opaque handle; Go type positions render the public alias name (jsontext.Options).
+			result.LisetteType = ""
+			return
+		}
+		result.LisetteType = jsonOptionsTypeResult(c).LisetteType
+		result.IsTypeAlias = true
+		return
+	}
 	if obj, ok := exp.Obj.(*types.TypeName); ok {
 		if named, ok := extract.AliasTarget(obj, c.aliases()); ok {
 			exp.GoType = named

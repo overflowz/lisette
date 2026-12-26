@@ -9,8 +9,6 @@ import "go:encoding/json/v2"
 import "go:io"
 import "go:reflect"
 
-// SKIPPED returns-with: internal-package-ref
-// references type from internal package "encoding/json/internal/jsonopts"
 /// CallMethodsWithLegacySemantics specifies that calling of type-provided
 /// marshal and unmarshal methods follow legacy semantics:
 /// 
@@ -46,7 +44,7 @@ import "go:reflect"
 /// 
 /// This affects either marshaling or unmarshaling.
 /// The v1 default is true.
-pub fn CallMethodsWithLegacySemantics(v: bool) -> Unknown
+pub fn CallMethodsWithLegacySemantics(v: bool) -> jsontext.Options
 
 /// Compact appends to dst the JSON-encoded src with
 /// insignificant space characters elided.
@@ -55,8 +53,6 @@ pub fn Compact(
   src: Slice<byte>,
 ) -> Result<(), error>
 
-// SKIPPED returns-with: internal-package-ref
-// references type from internal package "encoding/json/internal/jsonopts"
 /// DefaultOptionsV1 is the full set of all options that define v1 semantics.
 /// It is equivalent to the following boolean options being set to true:
 /// 
@@ -89,20 +85,16 @@ pub fn Compact(
 /// 
 /// 	jsonv2.Marshal(v, jsonv1.DefaultOptionsV1())
 /// 	jsonv2.Unmarshal(b, v, jsonv1.DefaultOptionsV1())
-pub fn DefaultOptionsV1() -> Unknown
+pub fn DefaultOptionsV1() -> jsontext.Options
 
-// SKIPPED returns-with: internal-package-ref
-// references type from internal package "encoding/json/internal/jsonopts"
 /// FormatByteArrayAsArray specifies that a Go [N]byte is
 /// formatted as a normal Go array in contrast to the v2 default of
 /// formatting [N]byte as using binary data encoding (RFC 4648).
 /// 
 /// This affects either marshaling or unmarshaling.
 /// The v1 default is true.
-pub fn FormatByteArrayAsArray(v: bool) -> Unknown
+pub fn FormatByteArrayAsArray(v: bool) -> jsontext.Options
 
-// SKIPPED returns-with: internal-package-ref
-// references type from internal package "encoding/json/internal/jsonopts"
 /// FormatBytesWithLegacySemantics specifies that handling of
 /// []~byte and [N]~byte types follow legacy semantics:
 /// 
@@ -122,17 +114,15 @@ pub fn FormatByteArrayAsArray(v: bool) -> Unknown
 /// 
 /// This affects either marshaling or unmarshaling.
 /// The v1 default is true.
-pub fn FormatBytesWithLegacySemantics(v: bool) -> Unknown
+pub fn FormatBytesWithLegacySemantics(v: bool) -> jsontext.Options
 
-// SKIPPED returns-with: internal-package-ref
-// references type from internal package "encoding/json/internal/jsonopts"
 /// FormatDurationAsNano specifies that a [time.Duration] is
 /// formatted as a JSON number representing the number of nanoseconds
 /// in contrast to the v2 default of reporting an error.
 /// 
 /// This affects either marshaling or unmarshaling.
 /// The v1 default is true.
-pub fn FormatDurationAsNano(v: bool) -> Unknown
+pub fn FormatDurationAsNano(v: bool) -> jsontext.Options
 
 /// HTMLEscape appends to dst the JSON-encoded src with <, >, &, U+2028 and U+2029
 /// characters inside string literals changed to \u003c, \u003e, \u0026, \u2028, \u2029
@@ -345,8 +335,6 @@ pub fn MarshalIndent(
   indent: string,
 ) -> Result<mut Slice<byte>, error>
 
-// SKIPPED returns-with: internal-package-ref
-// references type from internal package "encoding/json/internal/jsonopts"
 /// MatchCaseSensitiveDelimiter specifies that underscores and dashes are
 /// not to be ignored when performing case-insensitive name matching which
 /// occurs under [jsonv2.MatchCaseInsensitiveNames] or the `case:ignore` tag option.
@@ -356,10 +344,8 @@ pub fn MarshalIndent(
 /// 
 /// This affects either marshaling or unmarshaling.
 /// The v1 default is true.
-pub fn MatchCaseSensitiveDelimiter(v: bool) -> Unknown
+pub fn MatchCaseSensitiveDelimiter(v: bool) -> jsontext.Options
 
-// SKIPPED returns-with: internal-package-ref
-// references type from internal package "encoding/json/internal/jsonopts"
 /// MergeWithLegacySemantics specifies that unmarshaling into a non-zero
 /// Go value follows legacy semantics:
 /// 
@@ -383,7 +369,7 @@ pub fn MatchCaseSensitiveDelimiter(v: bool) -> Unknown
 /// 
 /// This only affects unmarshaling and is ignored when marshaling.
 /// The v1 default is true.
-pub fn MergeWithLegacySemantics(v: bool) -> Unknown
+pub fn MergeWithLegacySemantics(v: bool) -> jsontext.Options
 
 /// NewDecoder returns a new decoder that reads from r.
 /// 
@@ -394,8 +380,6 @@ pub fn NewDecoder(r: io.Reader) -> mut Ref<Decoder>
 /// NewEncoder returns a new encoder that writes to w.
 pub fn NewEncoder(w: io.Writer) -> mut Ref<Encoder>
 
-// SKIPPED returns-with: internal-package-ref
-// references type from internal package "encoding/json/internal/jsonopts"
 /// OmitEmptyWithLegacySemantics specifies that the `omitempty` tag option
 /// follows a definition of empty where a field is omitted if the Go value is
 /// false, 0, a nil pointer, a nil interface value,
@@ -410,10 +394,8 @@ pub fn NewEncoder(w: io.Writer) -> mut Ref<Encoder>
 /// 
 /// This only affects marshaling and is ignored when unmarshaling.
 /// The v1 default is true.
-pub fn OmitEmptyWithLegacySemantics(v: bool) -> Unknown
+pub fn OmitEmptyWithLegacySemantics(v: bool) -> jsontext.Options
 
-// SKIPPED returns-with: internal-package-ref
-// references type from internal package "encoding/json/internal/jsonopts"
 /// ParseBytesWithLooseRFC4648 specifies that when parsing
 /// binary data encoded as "base32" or "base64",
 /// to ignore the presence of '\r' and '\n' characters.
@@ -423,10 +405,8 @@ pub fn OmitEmptyWithLegacySemantics(v: bool) -> Unknown
 /// 
 /// This only affects unmarshaling and is ignored when marshaling.
 /// The v1 default is true.
-pub fn ParseBytesWithLooseRFC4648(v: bool) -> Unknown
+pub fn ParseBytesWithLooseRFC4648(v: bool) -> jsontext.Options
 
-// SKIPPED returns-with: internal-package-ref
-// references type from internal package "encoding/json/internal/jsonopts"
 /// ParseTimeWithLooseRFC3339 specifies that a [time.Time]
 /// parses according to loose adherence to RFC 3339.
 /// In particular, it permits historically incorrect representations,
@@ -436,10 +416,8 @@ pub fn ParseBytesWithLooseRFC4648(v: bool) -> Unknown
 /// 
 /// This only affects unmarshaling and is ignored when marshaling.
 /// The v1 default is true.
-pub fn ParseTimeWithLooseRFC3339(v: bool) -> Unknown
+pub fn ParseTimeWithLooseRFC3339(v: bool) -> jsontext.Options
 
-// SKIPPED returns-with: internal-package-ref
-// references type from internal package "encoding/json/internal/jsonopts"
 /// ReportErrorsWithLegacySemantics specifies that Marshal and Unmarshal
 /// should report errors with legacy semantics:
 /// 
@@ -489,10 +467,8 @@ pub fn ParseTimeWithLooseRFC3339(v: bool) -> Unknown
 /// 
 /// This affects either marshaling or unmarshaling.
 /// The v1 default is true.
-pub fn ReportErrorsWithLegacySemantics(v: bool) -> Unknown
+pub fn ReportErrorsWithLegacySemantics(v: bool) -> jsontext.Options
 
-// SKIPPED returns-with: internal-package-ref
-// references type from internal package "encoding/json/internal/jsonopts"
 /// StringifyWithLegacySemantics specifies that the `string` tag option
 /// may stringify bools and string values. It only takes effect on fields
 /// where the top-level type is a bool, string, numeric kind, or a pointer to
@@ -516,7 +492,7 @@ pub fn ReportErrorsWithLegacySemantics(v: bool) -> Unknown
 /// 
 /// This affects either marshaling or unmarshaling.
 /// The v1 default is true.
-pub fn StringifyWithLegacySemantics(v: bool) -> Unknown
+pub fn StringifyWithLegacySemantics(v: bool) -> jsontext.Options
 
 /// Unmarshal parses the JSON-encoded data and stores the result
 /// in the value pointed to by v. If v is nil or not a pointer,
@@ -607,8 +583,6 @@ pub fn StringifyWithLegacySemantics(v: bool) -> Unknown
 #[go(collapsed_type_params, "")]
 pub fn Unmarshal<T>(data: Slice<byte>, v: mut Ref<T>) -> Result<(), error>
 
-// SKIPPED returns-with: internal-package-ref
-// references type from internal package "encoding/json/internal/jsonopts"
 /// UnmarshalArrayFromAnyLength specifies that Go arrays can be unmarshaled
 /// from input JSON arrays of any length. If the JSON array is too short,
 /// then the remaining Go array elements are zeroed. If the JSON array
@@ -618,7 +592,7 @@ pub fn Unmarshal<T>(data: Slice<byte>, v: mut Ref<T>) -> Result<(), error>
 /// 
 /// This only affects unmarshaling and is ignored when marshaling.
 /// The v1 default is true.
-pub fn UnmarshalArrayFromAnyLength(v: bool) -> Unknown
+pub fn UnmarshalArrayFromAnyLength(v: bool) -> jsontext.Options
 
 /// Valid reports whether data is a valid JSON encoding.
 pub fn Valid(data: Slice<byte>) -> bool
@@ -673,7 +647,7 @@ pub struct Number(string)
 /// 
 /// See the "Migrating to v2" section for guidance on how to migrate usage
 /// of "json" from using v1 to using v2 instead.
-pub struct Options(Unknown)
+pub type Options = jsontext.Options
 
 /// RawMessage is a raw encoded JSON value.
 /// It implements [Marshaler] and [Unmarshaler] and can

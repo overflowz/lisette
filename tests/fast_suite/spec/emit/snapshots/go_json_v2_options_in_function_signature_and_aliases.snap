@@ -1,0 +1,37 @@
+---
+source: tests/fast_suite/spec/emit/imports.rs
+description: "\nimport json1 \"go:encoding/json\"\nimport jsonv2 \"go:encoding/json/v2\"\nimport jsontext \"go:encoding/json/jsontext\"\n\nstruct Cfg {\n  pub name: string,\n  pub port: int,\n}\n\nfn decode_with(data: Slice<byte>, out: mut Ref<Cfg>, opts: jsonv2.Options) -> Result<(), error> {\n  jsonv2.Unmarshal(data, out, opts)\n}\n\nfn test() {\n  let opts: jsonv2.Options = jsonv2.JoinOptions(\n    jsontext.SpaceAfterComma(true),\n    jsonv2.MatchCaseInsensitiveNames(true),\n  )\n  let mut cfg = Cfg { name: \"\", port: 0 }\n  if let Err(e) = decode_with(\"{\\\"name\\\":\\\"svc\\\",\\\"port\\\":9090}\".bytes(), &cfg, opts) {\n    panic(f\"decode with Options param failed: {e}\")\n  }\n  if cfg.name != \"svc\" || cfg.port != 9090 { panic(\"decoded wrong values\") }\n\n  // Public Options aliases across jsontext and encoding/json share one type and Go interface.\n  let jsontext_opts: jsontext.Options = jsontext.EscapeForHTML(true)\n  let combined: jsonv2.Options = jsonv2.JoinOptions(jsontext_opts, json1.DefaultOptionsV1())\n  if let Err(e) = decode_with(\"{\\\"Name\\\":\\\"a\\\",\\\"Port\\\":80}\".bytes(), &cfg, combined) {\n    panic(f\"combined cross-package options failed: {e}\")\n  }\n}\n"
+---
+package main
+
+import (
+	json1 "encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
+	"fmt"
+)
+
+type cfg struct {
+	Name string
+	Port int
+}
+
+func decodeWith(data []byte, out *cfg, opts jsonv2.Options) error {
+	return jsonv2.Unmarshal(data, out, opts)
+}
+
+func test() {
+	opts := jsonv2.JoinOptions(jsontext.SpaceAfterComma(true), jsonv2.MatchCaseInsensitiveNames(true))
+	cfg := cfg{Name: "", Port: 0}
+	if e := decodeWith([]byte("{\"name\":\"svc\",\"port\":9090}"), &cfg, opts); e != nil {
+		panic(fmt.Sprintf("decode with Options param failed: %v", e))
+	}
+	if cfg.Name != "svc" || cfg.Port != 9090 {
+		panic("decoded wrong values")
+	}
+	jsontextOpts := jsontext.EscapeForHTML(true)
+	combined := jsonv2.JoinOptions(jsontextOpts, json1.DefaultOptionsV1())
+	if e := decodeWith([]byte("{\"Name\":\"a\",\"Port\":80}"), &cfg, combined); e != nil {
+		panic(fmt.Sprintf("combined cross-package options failed: %v", e))
+	}
+}
