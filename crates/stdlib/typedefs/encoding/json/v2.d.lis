@@ -71,7 +71,7 @@ pub fn GetOption<T>(
 /// 	m1 := JoinMarshalers(f1, f2)
 /// 	m2 := JoinMarshalers(f0, m1, f3)     // equivalent to m3
 /// 	m3 := JoinMarshalers(f0, f1, f2, f3) // equivalent to m2
-pub fn JoinMarshalers(ms: VarArgs<Ref<Unknown>>) -> Option<Ref<Unknown>>
+pub fn JoinMarshalers(ms: VarArgs<Ref<Marshalers>>) -> Option<Ref<Marshalers>>
 
 /// JoinOptions coalesces the provided list of options into a single Options.
 /// Properties set in later options override the value of previously set properties.
@@ -89,7 +89,9 @@ pub fn JoinOptions(srcs: VarArgs<jsontext.Options>) -> jsontext.Options
 /// 	u1 := JoinUnmarshalers(f1, f2)
 /// 	u2 := JoinUnmarshalers(f0, u1, f3)     // equivalent to u3
 /// 	u3 := JoinUnmarshalers(f0, f1, f2, f3) // equivalent to u2
-pub fn JoinUnmarshalers(us: VarArgs<Ref<Unknown>>) -> Option<Ref<Unknown>>
+pub fn JoinUnmarshalers(
+  us: VarArgs<Ref<Unmarshalers>>,
+) -> Option<Ref<Unmarshalers>>
 
 /// Marshal serializes a Go value as a []byte according to the provided
 /// marshal and encode options (while ignoring unmarshal or decode options).
@@ -213,7 +215,9 @@ pub fn MarshalEncode(
 /// Implementations must follow the requirements of [Marshaler].
 /// 
 /// Implementations must not retain the value of T.
-pub fn MarshalFunc<T>(fn_: fn(T) -> Result<Slice<byte>, error>) -> Ref<Unknown>
+pub fn MarshalFunc<T>(
+  fn_: fn(T) -> Result<Slice<byte>, error>,
+) -> Ref<Marshalers>
 
 /// MarshalToFunc constructs a type-specific marshaler that
 /// specifies how to marshal values of type T.
@@ -227,7 +231,7 @@ pub fn MarshalFunc<T>(fn_: fn(T) -> Result<Slice<byte>, error>) -> Ref<Unknown>
 /// value of T.
 pub fn MarshalToFunc<T>(
   fn_: fn(mut Ref<jsontext.Encoder>, T) -> Result<(), error>,
-) -> Ref<Unknown>
+) -> Ref<Marshalers>
 
 /// MarshalWrite serializes a Go value into an [io.Writer] according to the provided
 /// marshal and encode options (while ignoring unmarshal or decode options).
@@ -471,7 +475,7 @@ pub fn UnmarshalDecode<T>(
 /// value of T.
 pub fn UnmarshalFromFunc<T>(
   fn_: fn(mut Ref<jsontext.Decoder>, T) -> Result<(), error>,
-) -> Ref<Unknown>
+) -> Ref<Unmarshalers>
 
 /// UnmarshalFunc constructs a type-specific unmarshaler that
 /// specifies how to unmarshal values of type T.
@@ -483,7 +487,7 @@ pub fn UnmarshalFromFunc<T>(
 /// Implementations must not retain the value of T.
 pub fn UnmarshalFunc<T>(
   fn_: fn(mut Slice<byte>, T) -> Result<(), error>,
-) -> Ref<Unknown>
+) -> Ref<Unmarshalers>
 
 /// UnmarshalRead deserializes a Go value from an [io.Reader] according to the
 /// provided unmarshal and decode options (while ignoring marshal or encode options).
@@ -503,14 +507,14 @@ pub fn UnmarshalRead<T>(
 /// of particular types.
 /// 
 /// This only affects marshaling and is ignored when unmarshaling.
-pub fn WithMarshalers(v: Option<Ref<Unknown>>) -> jsontext.Options
+pub fn WithMarshalers(v: Option<Ref<Marshalers>>) -> jsontext.Options
 
 /// WithUnmarshalers specifies a list of type-specific unmarshalers to use,
 /// which can be used to override the default unmarshal behavior for values
 /// of particular types.
 /// 
 /// This only affects unmarshaling and is ignored when marshaling.
-pub fn WithUnmarshalers(v: Option<Ref<Unknown>>) -> jsontext.Options
+pub fn WithUnmarshalers(v: Option<Ref<Unmarshalers>>) -> jsontext.Options
 
 /// Marshaler is implemented by types that can marshal themselves.
 /// It is recommended that types implement [MarshalerTo] unless the implementation
@@ -581,7 +585,8 @@ pub interface MarshalerTo {
 /// [Marshal], [MarshalWrite], or [MarshalEncode].
 /// A nil *Marshalers is equivalent to an empty list.
 /// There are no exported fields or methods on Marshalers.
-pub type Marshalers = Unknown
+#[go(incomparable)]
+pub type Marshalers
 
 /// Options configure [Marshal], [MarshalWrite], [MarshalEncode],
 /// [Unmarshal], [UnmarshalRead], and [UnmarshalDecode] with specific features.
@@ -733,7 +738,8 @@ pub interface UnmarshalerFrom {
 /// [Unmarshal], [UnmarshalRead], or [UnmarshalDecode].
 /// A nil *Unmarshalers is equivalent to an empty list.
 /// There are no exported fields or methods on Unmarshalers.
-pub type Unmarshalers = Unknown
+#[go(incomparable)]
+pub type Unmarshalers
 
 /// requireKeyedLiterals can be embedded in a struct to require keyed literals.
 #[go(unexported)]

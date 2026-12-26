@@ -640,6 +640,13 @@ func isFluentMethod(fn *ast.FuncDecl, recvName string) bool {
 }
 
 func (c *Converter) convertType(result *ConvertResult, exp extract.SymbolExport) {
+	if c.currentPkgPath == "encoding/json/v2" && (exp.Name == "Marshalers" || exp.Name == "Unmarshalers") {
+		if mName, ok := jsonMarshalersLisetteName(exp.GoType); ok && mName == exp.Name {
+			result.LisetteType = ""
+			result.Incomparable = !types.Comparable(types.Unalias(exp.GoType))
+			return
+		}
+	}
 	if isJSONOptionsInterface(exp.GoType) {
 		if c.currentPkgPath == canonicalJSONOptionsPkgPath {
 			// Canonical opaque handle; Go type positions render the public alias name (jsontext.Options).
@@ -1456,6 +1463,15 @@ func collectTypeParams(
 		if boundExpr, ok := recognizeBound(constraint, conv, substitutions); ok {
 			terms, _ := constraintTypeTerms(constraint)
 			specs = append(specs, TypeParamSpec{Name: name, Bound: boundExpr, Terms: terms})
+			recipe = append(recipe, name)
+			continue
+		}
+
+		// Pure type-set unions that have no single Lisette trait bound (e.g.
+		// `~[]byte | ~string` where slices are not comparable) are still checked
+		// precisely at instantiation via `#[go(type_terms, ...)]`.
+		if terms, ok := constraintTypeTerms(constraint); ok && terms != "" {
+			specs = append(specs, TypeParamSpec{Name: name, Terms: terms})
 			recipe = append(recipe, name)
 			continue
 		}

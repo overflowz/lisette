@@ -107,6 +107,9 @@ func toLisetteRecursive(t types.Type, seen map[types.Type]bool, conv *Converter,
 	if isJSONOptionsInterface(t) {
 		return jsonOptionsTypeResult(conv)
 	}
+	if mName, ok := jsonMarshalersLisetteName(t); ok {
+		return jsonMarshalersTypeResult(mName, conv)
+	}
 
 	switch t := t.(type) {
 	case *types.Basic:
@@ -338,7 +341,53 @@ func jsonOptionsTypeResult(conv *Converter) TypeResult {
 	return TypeResult{LisetteType: PkgRef(canonicalJSONOptionsPkgPath) + ".Options"}
 }
 
+// encoding/json/v2 exports `type Marshalers = typedMarshalers` and
+// `type Unmarshalers = typedUnmarshalers`, aliases to unexported struct types in
+// its own package. External Go code can name *json.Marshalers and *json.Unmarshalers
+// via the public aliases even though the target structs are unexported. Model
+// them as nominal opaque handles so *Marshalers/*Unmarshalers signatures stay
+// typed as Go pointers to those aliases.
+func jsonMarshalersLisetteName(t types.Type) (string, bool) {
+	named, ok := types.Unalias(t).(*types.Named)
+	if !ok || named.Obj().Pkg() == nil || named.Obj().Pkg().Path() != "encoding/json/v2" {
+		return "", false
+	}
+	switch named.Obj().Name() {
+	case "Marshalers", "typedMarshalers":
+		return "Marshalers", true
+	case "Unmarshalers", "typedUnmarshalers":
+		return "Unmarshalers", true
+	case "typedArshalers":
+		// typedMarshalers = typedArshalers[jsontext.Encoder], typedUnmarshalers = typedArshalers[jsontext.Decoder].
+		args := named.TypeArgs()
+		if args != nil && args.Len() == 1 {
+			if arg, ok := types.Unalias(args.At(0)).(*types.Named); ok && arg.Obj().Pkg() != nil && arg.Obj().Pkg().Path() == "encoding/json/jsontext" {
+				switch arg.Obj().Name() {
+				case "Encoder":
+					return "Marshalers", true
+				case "Decoder":
+					return "Unmarshalers", true
+				}
+			}
+		}
+	}
+	return "", false
+}
+
+func jsonMarshalersTypeResult(name string, conv *Converter) TypeResult {
+	if conv != nil {
+		if conv.currentPkgPath == "encoding/json/v2" {
+			return TypeResult{LisetteType: name}
+		}
+		conv.trackExternalPkg("encoding/json/v2", "json")
+	}
+	return TypeResult{LisetteType: PkgRef("encoding/json/v2") + "." + name}
+}
+
 func namedToLisette(t *types.Named, seen map[types.Type]bool, conv *Converter, substitutions map[string]string) TypeResult {
+	if mName, ok := jsonMarshalersLisetteName(t); ok {
+		return jsonMarshalersTypeResult(mName, conv)
+	}
 	obj := t.Obj()
 	pkg := obj.Pkg()
 

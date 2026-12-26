@@ -234,6 +234,101 @@ fn test() {
 }
 
 #[test]
+fn go_jsontext_append_quote_unquote_format() {
+    let input = r#"
+import "go:encoding/json/jsontext"
+
+fn test() {
+  let expected = "\"hi\\nthere\""
+  match jsontext.AppendQuote("".bytes(), "hi\nthere") {
+    Ok(b) => { if (b as string) != expected { panic(f"AppendQuote string wrong: {b as string}") } },
+    Err(e) => { panic(f"AppendQuote string failed: {e}") },
+  }
+  match jsontext.AppendQuote("".bytes(), "hi\nthere".bytes()) {
+    Ok(b) => { if (b as string) != expected { panic(f"AppendQuote bytes wrong: {b as string}") } },
+    Err(e) => { panic(f"AppendQuote bytes failed: {e}") },
+  }
+
+  match jsontext.AppendUnquote("".bytes(), expected) {
+    Ok(b) => { if (b as string) != "hi\nthere" { panic(f"AppendUnquote wrong: {b as string}") } },
+    Err(e) => { panic(f"AppendUnquote failed: {e}") },
+  }
+
+  match jsontext.AppendFormat("".bytes(), "{\"b\":1,\"a\":2}".bytes(), jsontext.CanonicalizeRawInts(true)) {
+    Ok(b) => { if (b as string) != "{\"b\":1,\"a\":2}" { panic(f"AppendFormat wrong: {b as string}") } },
+    Err(e) => { panic(f"AppendFormat failed: {e}") },
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn go_json_v2_custom_marshalers_end_to_end() {
+    let input = r#"
+import "go:encoding/json/v2"
+
+struct Secret {
+  pub v: int,
+}
+
+fn test() {
+  let custom = json.MarshalFunc(|s: Secret| Ok("{\"custom\":\"yes\"}".bytes()))
+  let s = Secret { v: 42 }
+
+  match json.Marshal(s, json.WithMarshalers(Some(custom))) {
+    Ok(data) => { if (data as string) != "{\"custom\":\"yes\"}" { panic(f"custom marshaler ignored: {data as string}") } },
+    Err(e) => { panic(f"custom marshal failed: {e}") },
+  }
+
+  match json.Marshal(s) {
+    Ok(data) => { if (data as string) == "{\"custom\":\"yes\"}" { panic("custom marshaler leaked into default options") } },
+    Err(e) => { panic(f"default marshal failed: {e}") },
+  }
+
+  if let Err(e) = json.Marshal(s, json.WithMarshalers(None)) { panic(f"WithMarshalers(None) failed: {e}") }
+
+  let combined = json.JoinMarshalers(custom, custom)
+  match json.Marshal(s, json.WithMarshalers(combined)) {
+    Ok(data) => { if (data as string) != "{\"custom\":\"yes\"}" { panic("joined marshaler wrong") } },
+    Err(e) => { panic(f"joined marshal failed: {e}") },
+  }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
+fn go_json_v2_custom_unmarshalers_end_to_end() {
+    let input = r#"
+import "go:encoding/json/v2"
+
+struct Item {
+  pub n: int,
+}
+
+fn test() {
+  let u: Ref<json.Unmarshalers> = json.UnmarshalFunc(|data: Slice<byte>, out: mut Ref<Item>| {
+    out.n = 77
+    Ok(())
+  })
+  let joined = json.JoinUnmarshalers(u)
+  match joined {
+    Some(m) => { let _ = json.WithUnmarshalers(Some(m)) },
+    None => { panic("JoinUnmarshalers returned nil") },
+  }
+
+  let mut target = Item { n: 1 }
+  if let Err(e) = json.Unmarshal("{\"n\":5}".bytes(), &target, json.WithUnmarshalers(Some(u))) {
+    panic(f"custom unmarshal failed: {e}")
+  }
+  if target.n != 77 { panic(f"custom unmarshaler did not run, n={target.n}") }
+}
+"#;
+    assert_emit_snapshot!(input);
+}
+
+#[test]
 fn import_multiple() {
     let input = r#"
 import "go:io"

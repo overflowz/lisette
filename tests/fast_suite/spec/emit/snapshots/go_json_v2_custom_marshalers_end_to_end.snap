@@ -1,0 +1,53 @@
+---
+source: tests/fast_suite/spec/emit/imports.rs
+description: "\nimport \"go:encoding/json/v2\"\n\nstruct Secret {\n  pub v: int,\n}\n\nfn test() {\n  let custom = json.MarshalFunc(|s: Secret| Ok(\"{\\\"custom\\\":\\\"yes\\\"}\".bytes()))\n  let s = Secret { v: 42 }\n\n  match json.Marshal(s, json.WithMarshalers(Some(custom))) {\n    Ok(data) => { if (data as string) != \"{\\\"custom\\\":\\\"yes\\\"}\" { panic(f\"custom marshaler ignored: {data as string}\") } },\n    Err(e) => { panic(f\"custom marshal failed: {e}\") },\n  }\n\n  match json.Marshal(s) {\n    Ok(data) => { if (data as string) == \"{\\\"custom\\\":\\\"yes\\\"}\" { panic(\"custom marshaler leaked into default options\") } },\n    Err(e) => { panic(f\"default marshal failed: {e}\") },\n  }\n\n  if let Err(e) = json.Marshal(s, json.WithMarshalers(None)) { panic(f\"WithMarshalers(None) failed: {e}\") }\n\n  let combined = json.JoinMarshalers(custom, custom)\n  match json.Marshal(s, json.WithMarshalers(combined)) {\n    Ok(data) => { if (data as string) != \"{\\\"custom\\\":\\\"yes\\\"}\" { panic(\"joined marshaler wrong\") } },\n    Err(e) => { panic(f\"joined marshal failed: {e}\") },\n  }\n}\n"
+---
+package main
+
+import (
+	json "encoding/json/v2"
+	"fmt"
+
+	lisette "github.com/ivov/lisette/prelude"
+)
+
+type secret struct {
+	V int
+}
+
+func test() {
+	custom := json.MarshalFunc(func(_ secret) ([]byte, error) {
+		return []byte("{\"custom\":\"yes\"}"), nil
+	})
+	s := secret{V: 42}
+	data, e := json.Marshal(s, json.WithMarshalers(custom))
+	if e != nil {
+		panic(fmt.Sprintf("custom marshal failed: %v", e))
+	}
+	if string(data) != "{\"custom\":\"yes\"}" {
+		panic("custom marshaler ignored: " + string(data))
+	}
+	if data, e := json.Marshal(s); e == nil {
+		if string(data) == "{\"custom\":\"yes\"}" {
+			panic("custom marshaler leaked into default options")
+		}
+	} else {
+		panic(fmt.Sprintf("default marshal failed: %v", e))
+	}
+	if _, e := json.Marshal(s, json.WithMarshalers(nil)); e != nil {
+		panic(fmt.Sprintf("WithMarshalers(None) failed: %v", e))
+	}
+	raw := json.JoinMarshalers(custom, custom)
+	combined := lisette.OptionFromNilable[*json.Marshalers](raw, raw == nil)
+	var unwrap *json.Marshalers
+	if combined.Tag == lisette.OptionSome {
+		unwrap = combined.SomeVal
+	}
+	if data, e := json.Marshal(s, json.WithMarshalers(unwrap)); e == nil {
+		if string(data) != "{\"custom\":\"yes\"}" {
+			panic("joined marshaler wrong")
+		}
+	} else {
+		panic(fmt.Sprintf("joined marshal failed: %v", e))
+	}
+}

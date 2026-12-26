@@ -1,0 +1,38 @@
+---
+source: tests/fast_suite/spec/emit/imports.rs
+description: "\nimport \"go:encoding/json/v2\"\n\nstruct Item {\n  pub n: int,\n}\n\nfn test() {\n  let u: Ref<json.Unmarshalers> = json.UnmarshalFunc(|data: Slice<byte>, out: mut Ref<Item>| {\n    out.n = 77\n    Ok(())\n  })\n  let joined = json.JoinUnmarshalers(u)\n  match joined {\n    Some(m) => { let _ = json.WithUnmarshalers(Some(m)) },\n    None => { panic(\"JoinUnmarshalers returned nil\") },\n  }\n\n  let mut target = Item { n: 1 }\n  if let Err(e) = json.Unmarshal(\"{\\\"n\\\":5}\".bytes(), &target, json.WithUnmarshalers(Some(u))) {\n    panic(f\"custom unmarshal failed: {e}\")\n  }\n  if target.n != 77 { panic(f\"custom unmarshaler did not run, n={target.n}\") }\n}\n"
+---
+package main
+
+import (
+	json "encoding/json/v2"
+	"fmt"
+
+	lisette "github.com/ivov/lisette/prelude"
+)
+
+type item struct {
+	N int
+}
+
+func test() {
+	u := json.UnmarshalFunc(func(_ []byte, out *item) error {
+		out.N = 77
+		return nil
+	})
+	raw := json.JoinUnmarshalers(u)
+	joined := lisette.OptionFromNilable[*json.Unmarshalers](raw, raw == nil)
+	if joined.Tag == lisette.OptionNone {
+		panic("JoinUnmarshalers returned nil")
+	}
+	json.WithUnmarshalers(joined.SomeVal)
+	target := item{N: 1}
+	arg := []byte("{\"n\":5}")
+	arg2 := &target
+	if e := json.Unmarshal(arg, arg2, json.WithUnmarshalers(u)); e != nil {
+		panic(fmt.Sprintf("custom unmarshal failed: %v", e))
+	}
+	if target.N != 77 {
+		panic(fmt.Sprintf("custom unmarshaler did not run, n=%d", target.N))
+	}
+}

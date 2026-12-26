@@ -1,0 +1,44 @@
+---
+source: tests/fast_suite/spec/emit/imports.rs
+description: "\nimport \"go:encoding/json/jsontext\"\n\nfn test() {\n  let expected = \"\\\"hi\\\\nthere\\\"\"\n  match jsontext.AppendQuote(\"\".bytes(), \"hi\\nthere\") {\n    Ok(b) => { if (b as string) != expected { panic(f\"AppendQuote string wrong: {b as string}\") } },\n    Err(e) => { panic(f\"AppendQuote string failed: {e}\") },\n  }\n  match jsontext.AppendQuote(\"\".bytes(), \"hi\\nthere\".bytes()) {\n    Ok(b) => { if (b as string) != expected { panic(f\"AppendQuote bytes wrong: {b as string}\") } },\n    Err(e) => { panic(f\"AppendQuote bytes failed: {e}\") },\n  }\n\n  match jsontext.AppendUnquote(\"\".bytes(), expected) {\n    Ok(b) => { if (b as string) != \"hi\\nthere\" { panic(f\"AppendUnquote wrong: {b as string}\") } },\n    Err(e) => { panic(f\"AppendUnquote failed: {e}\") },\n  }\n\n  match jsontext.AppendFormat(\"\".bytes(), \"{\\\"b\\\":1,\\\"a\\\":2}\".bytes(), jsontext.CanonicalizeRawInts(true)) {\n    Ok(b) => { if (b as string) != \"{\\\"b\\\":1,\\\"a\\\":2}\" { panic(f\"AppendFormat wrong: {b as string}\") } },\n    Err(e) => { panic(f\"AppendFormat failed: {e}\") },\n  }\n}\n"
+---
+package main
+
+import (
+	"encoding/json/jsontext"
+	"fmt"
+)
+
+func test() {
+	expected := "\"hi\\nthere\""
+	b, e := jsontext.AppendQuote([]byte(""), "hi\nthere")
+	if e != nil {
+		panic(fmt.Sprintf("AppendQuote string failed: %v", e))
+	}
+	if string(b) != expected {
+		panic("AppendQuote string wrong: " + string(b))
+	}
+	if b, e := jsontext.AppendQuote([]byte(""), []byte("hi\nthere")); e == nil {
+		if string(b) != expected {
+			panic("AppendQuote bytes wrong: " + string(b))
+		}
+	} else {
+		panic(fmt.Sprintf("AppendQuote bytes failed: %v", e))
+	}
+	if b, e := jsontext.AppendUnquote([]byte(""), expected); e == nil {
+		if string(b) != "hi\nthere" {
+			panic("AppendUnquote wrong: " + string(b))
+		}
+	} else {
+		panic(fmt.Sprintf("AppendUnquote failed: %v", e))
+	}
+	arg := []byte("")
+	arg2 := []byte("{\"b\":1,\"a\":2}")
+	if b, e := jsontext.AppendFormat(arg, arg2, jsontext.CanonicalizeRawInts(true)); e == nil {
+		if string(b) != "{\"b\":1,\"a\":2}" {
+			panic("AppendFormat wrong: " + string(b))
+		}
+	} else {
+		panic(fmt.Sprintf("AppendFormat failed: %v", e))
+	}
+}

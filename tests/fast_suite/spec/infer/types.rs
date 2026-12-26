@@ -3810,6 +3810,77 @@ fn go_json_v2_options_are_typed_nominal_values() {
 }
 
 #[test]
+fn go_jsontext_append_type_terms_and_marshalers_typed() {
+    // Both arms of `Bytes: ~[]byte | ~string` are accepted.
+    infer(
+        r#"
+    import "go:encoding/json/jsontext"
+    fn main() {
+      let _ = jsontext.AppendQuote("".bytes(), "text")
+      let _ = jsontext.AppendQuote("".bytes(), "text".bytes())
+      let _ = jsontext.AppendFormat("".bytes(), "text".bytes())
+    }
+        "#,
+    )
+    .assert_no_errors();
+
+    infer(
+        r#"
+    import "go:encoding/json/jsontext"
+    fn main() {
+      let _ = jsontext.AppendQuote("".bytes(), 123)
+    }
+        "#,
+    )
+    .assert_infer_code("type_outside_constraint");
+
+    infer(
+        r#"
+    import "go:encoding/json/jsontext"
+    fn main() {
+      let _ = jsontext.AppendFormat("".bytes(), true)
+    }
+        "#,
+    )
+    .assert_infer_code("type_outside_constraint");
+
+    // Marshaler/Unmarshaler handles are nominal, not Unknown.
+    infer(
+        r#"
+    import "go:encoding/json/v2"
+    fn main() {
+      let m: Ref<json.Marshalers> = json.MarshalFunc(|s: string| Ok("1".bytes()))
+      let _ = json.WithMarshalers(Some(m))
+      let _ = json.WithMarshalers(Some("bad"))
+    }
+        "#,
+    )
+    .assert_infer_code("type_mismatch");
+}
+
+#[test]
+fn go_type_terms_non_comparable_union_typedef() {
+    let typedef = r#"
+#[go(type_terms, "T: Slice<int> | Slice<string>")]
+pub fn Either<T>(v: T) -> T
+"#;
+    for ok_call in [
+        "u.Either([1, 2])",
+        "u.Either([\"a\", \"b\"])",
+        "u.Either(123)",
+    ] {
+        let source =
+            format!("import u \"go:example.com/unions\"\nfn main() {{ let _ = {ok_call} }}\n");
+        let result = infer_with_go_typedefs(&source, &[("go:example.com/unions", typedef)]);
+        if ok_call == "u.Either(123)" {
+            result.assert_infer_code("type_outside_constraint");
+        } else {
+            result.assert_no_errors();
+        }
+    }
+}
+
+#[test]
 fn go_packet_listener_remote_addr_is_option() {
     infer(
         r#"

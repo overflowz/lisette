@@ -68,14 +68,43 @@ pub fn AppendFloat(
   bits: int,
 ) -> mut Slice<byte>
 
-#[go(skipped, "type constraint Bytes cannot be represented")]
-pub var AppendFormat: Unknown
+/// AppendFormat formats the JSON value in src and appends it to dst
+/// according to the specified options.
+/// See [Value.Format] for more details about the formatting behavior.
+/// 
+/// The dst and src may overlap.
+/// If an error is reported, then the entirety of src is appended to dst.
+#[go(type_terms, "Bytes: ~Slice<uint8> | ~string")]
+pub fn AppendFormat<Bytes>(
+  dst: mut Slice<byte>,
+  src: Bytes,
+  opts: VarArgs<Options>,
+) -> Result<Slice<byte>, error>
 
-#[go(skipped, "type constraint Bytes cannot be represented")]
-pub var AppendQuote: Unknown
+/// AppendQuote appends a double-quoted JSON string literal representing src
+/// to dst and returns the extended buffer.
+/// It uses the minimal string representation per RFC 8785, section 3.2.2.2.
+/// Invalid UTF-8 bytes are replaced with the Unicode replacement character
+/// and an error is returned at the end indicating the presence of invalid UTF-8.
+/// The dst must not overlap with the src.
+#[go(type_terms, "Bytes: ~Slice<uint8> | ~string")]
+pub fn AppendQuote<Bytes>(
+  dst: Slice<byte>,
+  src: Bytes,
+) -> Result<Slice<byte>, error>
 
-#[go(skipped, "type constraint Bytes cannot be represented")]
-pub var AppendUnquote: Unknown
+/// AppendUnquote appends the decoded interpretation of src as a
+/// double-quoted JSON string literal to dst and returns the extended buffer.
+/// The input src must be a JSON string without any surrounding whitespace.
+/// Invalid UTF-8 bytes are replaced with the Unicode replacement character
+/// and an error is returned at the end indicating the presence of invalid UTF-8.
+/// Any trailing bytes after the JSON string literal results in an error.
+/// The dst must not overlap with the src.
+#[go(type_terms, "Bytes: ~Slice<uint8> | ~string")]
+pub fn AppendUnquote<Bytes>(
+  dst: Slice<byte>,
+  src: Bytes,
+) -> Result<Slice<byte>, error>
 
 /// Bool constructs a Token representing a JSON boolean.
 pub fn Bool(b: bool) -> Token
